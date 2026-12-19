@@ -60,7 +60,7 @@ def extract_entity_graph(articles_fingerprint: int, urls_tuple: tuple):
             doc = nlp(text)
             for ent in doc.ents:
                 if ent.label_ in ("PERSON", "ORG", "GPE", "LOC", "NORP"):
-                    name = re.sub(r"\s+", " ", ent.text.strip().rstrip("'s").rstrip("’s"))
+                    name = re.sub(r"\s+", " ", re.sub(r"['’]s$", "", ent.text.strip()))
                     if 2 < len(name) < 42 and name.lower() not in ignore_ents:
                         if name == "U.S" or name == "US":
                             continue

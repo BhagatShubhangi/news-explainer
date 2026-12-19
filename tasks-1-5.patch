@@ -1,0 +1,78 @@
+diff --git a/.gitignore b/.gitignore
+index 0b2fb07..dab4a0a 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -3,3 +3,8 @@ __pycache__/
+ .env
+ .venv/
+ venv/
++
++# Local vector DB, secrets
++qdrant_db/
++articles.db
++.streamlit/secrets.toml
+diff --git a/app.py b/app.py
+index de19311..34b3f6f 100644
+--- a/app.py
++++ b/app.py
+@@ -24,7 +24,7 @@ st.set_page_config(
+ if "theme" not in st.session_state:
+     st.session_state["theme"] = "light"
+ if "shared_gemini_api_key" not in st.session_state:
+-    st.session_state["shared_gemini_api_key"] = os.environ.get("GEMINI_API_KEY", "")
++    st.session_state["shared_gemini_api_key"] = ""  # never pre-fill from server env: widget values reach the browser
+ if "shared_model_choice" not in st.session_state:
+     st.session_state["shared_model_choice"] = config.DEFAULT_GEMINI_MODEL
+ 
+diff --git a/config.py b/config.py
+index 7bb8d8e..d8f67ac 100644
+--- a/config.py
++++ b/config.py
+@@ -22,8 +22,8 @@ SPARSE_MODEL_NAME = "Qdrant/bm25"
+ DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+ GEMINI_MODELS = [
+     "gemini-3.8-flash",
+-    "gemini-2.5-flash",
+-    "gemini-2.0-flash",
++    "gemini-3.6-flash",
++    "gemini-3.5-flash-lite",
+ ]
+ 
+ # Ingestion Settings
+diff --git a/requirements.txt b/requirements.txt
+index 8eec282..f3c9f26 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -1,8 +1,11 @@
+-qdrant-client>=1.12.0
+-fastembed>=0.5.0
+-feedparser>=6.0.11
+-trafilatura>=2.0.0
+-dateparser>=1.2.0
+-google-genai>=1.0.0
+-streamlit>=1.38.0
+-pydantic>=2.0.0
++qdrant-client==1.20.1
++fastembed==0.10.0
++feedparser==6.0.14
++trafilatura==2.4.0
++dateparser==1.5.1
++google-genai==3.12.0
++streamlit==1.68.0
++pydantic==2.14.4
++python-dotenv==1.2.4
++spacy==3.8.21
++en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+diff --git a/views/entities.py b/views/entities.py
+index aed96fa..6a74736 100644
+--- a/views/entities.py
++++ b/views/entities.py
+@@ -60,7 +60,7 @@ def extract_entity_graph(articles_fingerprint: int, urls_tuple: tuple):
+             doc = nlp(text)
+             for ent in doc.ents:
+                 if ent.label_ in ("PERSON", "ORG", "GPE", "LOC", "NORP"):
+-                    name = re.sub(r"\s+", " ", ent.text.strip().rstrip("'s").rstrip("’s"))
++                    name = re.sub(r"\s+", " ", re.sub(r"['’]s$", "", ent.text.strip()))
+                     if 2 < len(name) < 42 and name.lower() not in ignore_ents:
+                         if name == "U.S" or name == "US":
+                             continue
