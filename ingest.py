@@ -1,12 +1,13 @@
-import hashlib
+import html
 import json
 import logging
 import os
 import re
 import time
+import urllib.parse
 import uuid
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 import dateparser
 import feedparser
@@ -17,13 +18,36 @@ from qdrant_client import QdrantClient, models
 import config
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+# Silence noisy trafilatura parser errors when sites block scraping (we fall back cleanly to RSS summary)
+logging.getLogger("trafilatura").setLevel(logging.CRITICAL)
+logging.getLogger("trafilatura.core").setLevel(logging.CRITICAL)
+logging.getLogger("trafilatura.downloads").setLevel(logging.CRITICAL)
+logging.getLogger("courlan").setLevel(logging.CRITICAL)
+logging.getLogger("htmldate").setLevel(logging.CRITICAL)
+
+USER_AGENT = "Mozilla/5.0 (compatible; NewsExplainerBot/1.0)"
+
+
+def clean_html_text(raw: str) -> str:
+    """Strips HTML tags, unescapes entities, and normalizes whitespace."""
+    if not raw:
+        return ""
+    text = re.sub(r"<[^>]+>", " ", raw)
+    text = html.unescape(text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text
 
 
 class NewsIngestor:
-    def __init__(self, client: Optional[QdrantClient] = None):
+    def __init__(
+        self,
+        client: Optional[QdrantClient] = None,
+        dense_model: Optional[TextEmbedding] = None,
+        sparse_model: Optional[SparseTextEmbedding] = None,
+    ):
         logging.info("Initializing vector embeddings and Qdrant storage...")
-        self.dense_model = TextEmbedding(model_name=config.DENSE_MODEL_NAME)
-        self.sparse_model = SparseTextEmbedding(model_name=config.SPARSE_MODEL_NAME)
+        self.dense_model = dense_model or TextEmbedding(model_name=config.DENSE_MODEL_NAME)
+        self.sparse_model = sparse_model or SparseTextEmbedding(model_name=config.SPARSE_MODEL_NAME)
         self.client = client or QdrantClient(path=config.QDRANT_STORAGE_PATH)
         self._ensure_collection()
 
@@ -36,7 +60,7 @@ class NewsIngestor:
                 collection_name=config.COLLECTION_NAME,
                 vectors_config={
                     "dense": models.VectorParams(
-                        size=384,  # BGE-small dimension
+                        size=384,
                         distance=models.Distance.COSINE,
                     )
                 },
@@ -46,7 +70,6 @@ class NewsIngestor:
                     )
                 },
             )
-            # Create payload index on published_timestamp for fast time filtering
             self.client.create_payload_index(
                 collection_name=config.COLLECTION_NAME,
                 field_name="published_timestamp",
@@ -62,7 +85,7 @@ class NewsIngestor:
         with open(config.FEEDS_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
 
-    def parse_published_date(self, entry) -> (str, float):
+    def parse_published_date(self, entry) -> Tuple[str, float]:
         """Extracts standard ISO date and unix timestamp from feed entry."""
         raw_date = None
         for key in ["published", "updated", "pubDate", "created"]:
@@ -72,36 +95,36 @@ class NewsIngestor:
 
         dt = None
         if raw_date:
-            dt = dateparser.parse(raw_date)
+            try:
+                dt = dateparser.parse(raw_date)
+            except Exception:
+                dt = None
 
         if not dt:
             dt = datetime.now(timezone.utc)
         elif dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
 
-        iso_str = dt.isoformat()
-        ts = dt.timestamp()
-        return iso_str, ts
+        return dt.isoformat(), dt.timestamp()
 
-    def extract_article_content(self, url: str, fallback_summary: str) -> str:
-        """Fetches full article text using trafilatura, falling back to summary."""
-        try:
-            downloaded = trafilatura.fetch_url(url)
-            if downloaded:
-                extracted = trafilatura.extract(
-                    downloaded,
-                    include_comments=False,
-                    include_tables=False,
-                    no_fallback=False,
-                )
-                if extracted and len(extracted.strip()) > 150:
-                    return extracted.strip()
-        except Exception as e:
-            logging.debug(f"Failed to scrape full text from {url}: {e}")
+    def extract_article_content(self, url: str, fallback_summary: str, allow_scrape: bool = True) -> str:
+        """Fetches full article text using trafilatura, falling back to cleaned RSS summary."""
+        if allow_scrape and "news.google.com" not in url:
+            try:
+                downloaded = trafilatura.fetch_url(url)
+                if downloaded:
+                    extracted = trafilatura.extract(
+                        downloaded,
+                        include_comments=False,
+                        include_tables=False,
+                        no_fallback=False,
+                    )
+                    if extracted and len(extracted.strip()) > 150:
+                        return extracted.strip()
+            except Exception as e:
+                logging.debug(f"Failed to scrape full text from {url}: {e}")
 
-        # Clean fallback summary
-        clean_fallback = re.sub(r"<[^>]+>", "", fallback_summary or "").strip()
-        return clean_fallback
+        return clean_html_text(fallback_summary)
 
     def chunk_text(self, text: str, max_words: int = 200, overlap_words: int = 30) -> List[str]:
         """Splits article text into overlapping paragraph-friendly chunks."""
@@ -118,8 +141,11 @@ class NewsIngestor:
             else:
                 if current_chunk:
                     chunks.append(" ".join(current_chunk))
-                    # Retain overlap from end of previous chunk
-                    current_chunk = current_chunk[-overlap_words:] if len(current_chunk) > overlap_words else []
+                    current_chunk = (
+                        current_chunk[-overlap_words:]
+                        if len(current_chunk) > overlap_words
+                        else []
+                    )
                     current_word_count = len(current_chunk)
                 current_chunk.extend(words)
                 current_word_count += len(words)
@@ -147,6 +173,60 @@ class NewsIngestor:
         )
         return len(points) > 0
 
+    def _upsert_article(
+        self,
+        url: str,
+        title: str,
+        source: str,
+        category: str,
+        iso_date: str,
+        timestamp: float,
+        content: str,
+        is_live: bool = False,
+    ) -> List[Dict]:
+        """Chunks, embeds, and upserts a single article into Qdrant; returns payload dicts."""
+        chunks = self.chunk_text(content)
+        # Prepend title to first chunk for stronger BM25/dense recall on headline terms
+        embed_inputs = [f"{title}. {c}" if idx == 0 else c for idx, c in enumerate(chunks)]
+
+        dense_vecs = list(self.dense_model.embed(embed_inputs))
+        sparse_vecs = list(self.sparse_model.embed(embed_inputs))
+
+        points = []
+        payloads = []
+        for idx, (chunk_text, d_vec, s_vec) in enumerate(zip(chunks, dense_vecs, sparse_vecs)):
+            point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{url}_{idx}"))
+            payload = {
+                "url": url,
+                "title": title,
+                "source": source,
+                "category": category,
+                "published_date": iso_date,
+                "published_timestamp": timestamp,
+                "chunk_index": idx,
+                "total_chunks": len(chunks),
+                "text": chunk_text,
+                "is_live": is_live,
+            }
+            payloads.append(payload)
+            points.append(
+                models.PointStruct(
+                    id=point_id,
+                    vector={
+                        "dense": d_vec.tolist(),
+                        "sparse": models.SparseVector(
+                            indices=s_vec.indices.tolist(),
+                            values=s_vec.values.tolist(),
+                        ),
+                    },
+                    payload=payload,
+                )
+            )
+
+        if points:
+            self.client.upsert(collection_name=config.COLLECTION_NAME, points=points)
+        return payloads
+
     def ingest_feed(self, feed_meta: Dict) -> int:
         """Parses a single feed and indexes new articles."""
         feed_name = feed_meta["name"]
@@ -154,79 +234,138 @@ class NewsIngestor:
         category = feed_meta.get("category", "General")
         logging.info(f"Fetching feed: {feed_name} ({feed_url})")
 
-        parsed = feedparser.parse(feed_url)
+        parsed = feedparser.parse(feed_url, agent=USER_AGENT)
         entries = parsed.entries[: config.MAX_ARTICLES_PER_FEED]
         ingested_count = 0
 
         for entry in entries:
             url = getattr(entry, "link", None)
-            title = getattr(entry, "title", "").strip()
+            title = clean_html_text(getattr(entry, "title", ""))
             summary = getattr(entry, "summary", "")
 
             if not url or not title:
                 continue
 
             if self.is_already_ingested(url):
-                logging.debug(f"Skipping already indexed: {title[:40]}...")
                 continue
 
             iso_date, timestamp = self.parse_published_date(entry)
-            content = self.extract_article_content(url, summary)
+            content = self.extract_article_content(url, summary, allow_scrape=True)
 
-            if len(content) < 50:
+            if len(content) < 40:
                 continue
 
-            chunks = self.chunk_text(content)
-            logging.info(f"Ingesting: '{title[:50]}' ({len(chunks)} chunks) from {feed_name}")
-
-            # Generate vectors for all chunks in batch
-            dense_vecs = list(self.dense_model.embed(chunks))
-            sparse_vecs = list(self.sparse_model.embed(chunks))
-
-            points = []
-            for idx, (chunk_text, d_vec, s_vec) in enumerate(zip(chunks, dense_vecs, sparse_vecs)):
-                point_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"{url}_{idx}"))
-                payload = {
-                    "url": url,
-                    "title": title,
-                    "source": feed_name,
-                    "category": category,
-                    "published_date": iso_date,
-                    "published_timestamp": timestamp,
-                    "chunk_index": idx,
-                    "total_chunks": len(chunks),
-                    "text": chunk_text,
-                }
-                points.append(
-                    models.PointStruct(
-                        id=point_id,
-                        vector={
-                            "dense": d_vec.tolist(),
-                            "sparse": models.SparseVector(
-                                indices=s_vec.indices.tolist(),
-                                values=s_vec.values.tolist(),
-                            ),
-                        },
-                        payload=payload,
-                    )
-                )
-
-            if points:
-                self.client.upsert(
-                    collection_name=config.COLLECTION_NAME,
-                    points=points,
-                )
-                ingested_count += 1
+            logging.info(f"Ingesting: '{title[:55]}' from {feed_name}")
+            self._upsert_article(
+                url=url,
+                title=title,
+                source=feed_name,
+                category=category,
+                iso_date=iso_date,
+                timestamp=timestamp,
+                content=content,
+                is_live=False,
+            )
+            ingested_count += 1
 
         return ingested_count
 
-    def run_all(self):
-        """Runs ingestion across all feeds."""
+    def fetch_live_topic(
+        self,
+        query: str,
+        max_results: int = config.LIVE_SEARCH_MAX_RESULTS,
+        source_hint: Optional[str] = None,
+    ) -> Tuple[int, List[Dict]]:
+        """
+        Fetches live news coverage for ANY user query via Google News RSS (free, no API key),
+        indexes new articles into Qdrant so future searches improve, and returns article payloads.
+        """
+        search_q = f"{query} {source_hint}".strip() if source_hint else query.strip()
+        encoded_q = urllib.parse.quote_plus(search_q)
+        rss_url = f"https://news.google.com/rss/search?q={encoded_q}&hl=en-US&gl=US&ceid=US:en"
+
+        try:
+            parsed = feedparser.parse(rss_url, agent=USER_AGENT)
+        except Exception as e:
+            logging.error(f"Live Google News RSS error for '{query}': {e}")
+            return 0, []
+
+        entries = (parsed.entries or [])[:max_results]
+        new_count = 0
+        collected: List[Dict] = []
+
+        for entry in entries:
+            url = getattr(entry, "link", None)
+            raw_title = clean_html_text(getattr(entry, "title", ""))
+            summary = getattr(entry, "summary", "")
+
+            if not url or not raw_title:
+                continue
+
+            # Extract outlet name cleanly from Google News <source> tag or trailing " - Outlet"
+            source_name = ""
+            if hasattr(entry, "source") and isinstance(entry.source, dict):
+                source_name = clean_html_text(entry.source.get("title", ""))
+            if " - " in raw_title:
+                parts = raw_title.rsplit(" - ", 1)
+                if not source_name and len(parts[1]) < 45:
+                    source_name = parts[1].strip()
+                title = parts[0].strip()
+            else:
+                title = raw_title
+            if not source_name:
+                source_name = "Google News"
+
+            iso_date, timestamp = self.parse_published_date(entry)
+            cleaned_summary = clean_html_text(summary)
+
+            # Avoid useless duplicate "Title - Source" as the only body
+            if cleaned_summary.lower().startswith(title.lower()[:30]):
+                content = cleaned_summary
+            elif len(cleaned_summary) > 30:
+                content = f"{title}. {cleaned_summary}"
+            else:
+                content = f"{title} (reported by {source_name})."
+
+            if not self.is_already_ingested(url):
+                payloads = self._upsert_article(
+                    url=url,
+                    title=title,
+                    source=source_name,
+                    category="Live Search",
+                    iso_date=iso_date,
+                    timestamp=timestamp,
+                    content=content,
+                    is_live=True,
+                )
+                new_count += 1
+                if payloads:
+                    collected.append(payloads[0])
+            else:
+                collected.append({
+                    "url": url,
+                    "title": title,
+                    "source": source_name,
+                    "category": "Live Search",
+                    "published_date": iso_date,
+                    "published_timestamp": timestamp,
+                    "text": content,
+                    "is_live": True,
+                })
+
+        return new_count, collected
+
+    def run_all(self, progress_callback: Optional[Callable[[int, int, str], None]] = None) -> int:
+        """Runs ingestion across all configured feeds."""
         feeds = self.load_feeds()
+        total_feeds = len(feeds)
         total_new = 0
         start_t = time.time()
-        logging.info(f"Starting ingestion across {len(feeds)} feeds...")
-        for feed in feeds:
+        logging.info(f"Starting ingestion across {total_feeds} feeds...")
+
+        for idx, feed in enumerate(feeds, 1):
+            if progress_callback:
+                progress_callback(idx, total_feeds, feed["name"])
             try:
                 count = self.ingest_feed(feed)
                 total_new += count
