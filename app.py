@@ -58,6 +58,7 @@ with st.sidebar:
         with st.spinner("Fetching RSS feeds..."):
             ingestor = NewsIngestor(client=rag.client)
             new_count = ingestor.run_all()
+            get_all_articles.clear()
             st.success(f"Indexed {new_count} new articles.")
             time.sleep(0.8)
             st.rerun()

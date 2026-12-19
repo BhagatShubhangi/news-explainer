@@ -3,6 +3,7 @@
 Extracts people, organizations, and locations from indexed articles
 and renders an interactive network graph showing connections.
 """
+import json
 import os
 import re
 from collections import Counter, defaultdict
@@ -167,25 +168,34 @@ type_colors = {
 }
 
 # Build nodes JSON
-nodes_js = []
+nodes_data = []
 for ent, count in top_entities.items():
     etype = entity_types.get(ent, "MISC")
     color = type_colors.get(etype, "#8494A7")
     size = min(8 + count * 3, 35)
-    nodes_js.append(
-        f'{{id: "{ent}", label: "{ent}", size: {size}, color: "{color}", '
-        f'font: {{color: "#E0E4EA", size: 11}}, title: "{etype}: {count} mentions"}}'
-    )
+    nodes_data.append({
+        "id": ent,
+        "label": ent,
+        "size": size,
+        "color": color,
+        "font": {"color": "#E0E4EA", "size": 11},
+        "title": f"{etype}: {count} mentions",
+    })
 
 # Build edges JSON
-edges_js = []
+edges_data = []
 for (a, b), weight in co_occurrences.items():
     if a in top_entities and b in top_entities and weight >= 1:
         thickness = min(1 + weight, 5)
-        edges_js.append(
-            f'{{from: "{a}", to: "{b}", width: {thickness}, '
-            f'color: {{color: "rgba(255,255,255,0.08)", highlight: "rgba(191,160,122,0.5)"}}}}'
-        )
+        edges_data.append({
+            "from": a,
+            "to": b,
+            "width": thickness,
+            "color": {"color": "rgba(255,255,255,0.08)", "highlight": "rgba(191,160,122,0.5)"},
+        })
+
+nodes_json = json.dumps(nodes_data)
+edges_json = json.dumps(edges_data)
 
 graph_html = f"""
 <!DOCTYPE html>
@@ -239,8 +249,8 @@ graph_html = f"""
         <div class="legend-item"><div class="legend-dot" style="background: #BFA07A;"></div> Event</div>
     </div>
     <script>
-        var nodes = new vis.DataSet([{", ".join(nodes_js)}]);
-        var edges = new vis.DataSet([{", ".join(edges_js)}]);
+        var nodes = new vis.DataSet({nodes_json});
+        var edges = new vis.DataSet({edges_json});
         var container = document.getElementById('graph-container');
         var data = {{ nodes: nodes, edges: edges }};
         var options = {{
