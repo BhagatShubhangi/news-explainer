@@ -1,26 +1,22 @@
 """
-Shared utilities, engine initialization, and topic clustering for the multi-page app.
-All pages import from here to share a single Qdrant client and RAG engine instance.
+Shared utilities, cached Qdrant/RAG access, clustering, and overlap detection.
 """
 
-import os
 import re
-import hashlib
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
 import streamlit as st
-from qdrant_client import QdrantClient, models
+from qdrant_client import models
 
 import config
 from rag import NewsRAGEngine
-from ingest import NewsIngestor
 
 
 @st.cache_resource
-def get_rag_engine():
-    """Singleton RAG engine shared across all pages."""
+def get_rag_engine() -> NewsRAGEngine:
+    """Singleton RAG engine shared across all views in the Streamlit process."""
     return NewsRAGEngine()
 
 
@@ -38,7 +34,7 @@ def get_stats() -> int:
 
 @st.cache_data(ttl=120)
 def get_all_articles() -> List[Dict]:
-    """Retrieves all unique articles (chunk_index=0 only) from the index."""
+    """Retrieves all unique articles (chunk_index=0) sorted newest first."""
     rag = get_rag_engine()
     try:
         all_points = []
@@ -54,7 +50,7 @@ def get_all_articles() -> List[Dict]:
                         )
                     ]
                 ),
-                limit=200,
+                limit=250,
                 offset=offset,
                 with_payload=True,
                 with_vectors=False,
@@ -67,117 +63,151 @@ def get_all_articles() -> List[Dict]:
         articles = []
         seen_urls = set()
         for p in all_points:
-            url = p.payload.get("url", "")
-            if url in seen_urls:
+            payload = p.payload or {}
+            url = payload.get("url", "")
+            if not url or url in seen_urls:
                 continue
             seen_urls.add(url)
-            articles.append(p.payload)
+            articles.append(payload)
+
+        articles.sort(key=lambda a: float(a.get("published_timestamp", 0) or 0), reverse=True)
         return articles
     except Exception:
         return []
 
 
-# Common stop words for topic extraction
+def clear_article_cache():
+    get_all_articles.clear()
+
+
+def relative_time(pub_ts: Optional[float], pub_iso: str = "") -> str:
+    """Formats a Unix timestamp into a crisp newsroom relative timestamp."""
+    if not pub_ts:
+        return pub_iso[:10] if pub_iso else "—"
+    now_ts = datetime.now(timezone.utc).timestamp()
+    diff = max(0, now_ts - float(pub_ts))
+    if diff < 3600:
+        mins = max(1, int(diff / 60))
+        return f"{mins}m ago"
+    if diff < 86400:
+        return f"{int(diff / 3600)}h ago"
+    days = int(diff / 86400)
+    if days <= 7:
+        return f"{days}d ago"
+    try:
+        return datetime.fromtimestamp(float(pub_ts), tz=timezone.utc).strftime("%b %d")
+    except Exception:
+        return pub_iso[:10]
+
+
 _STOP_WORDS = {
-    "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for",
-    "of", "with", "by", "from", "is", "are", "was", "were", "be", "been",
-    "being", "have", "has", "had", "do", "does", "did", "will", "would",
-    "could", "should", "may", "might", "shall", "can", "need", "dare",
-    "it", "its", "he", "she", "they", "we", "you", "i", "my", "your",
-    "his", "her", "their", "our", "this", "that", "these", "those",
-    "what", "which", "who", "whom", "how", "where", "when", "why",
-    "not", "no", "nor", "as", "if", "then", "than", "too", "very",
-    "just", "about", "up", "out", "so", "after", "before", "between",
-    "under", "over", "again", "more", "most", "some", "any", "each",
-    "all", "both", "few", "other", "into", "through", "during", "while",
-    "says", "said", "new", "also", "news", "amid", "set", "make", "makes",
-    "get", "gets", "got", "take", "takes", "took", "many", "much",
-    "one", "two", "three", "four", "five", "first", "last", "us",
-    "here", "there", "now", "still", "even", "well", "back", "like",
+    "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of",
+    "with", "by", "from", "is", "are", "was", "were", "be", "been", "being",
+    "have", "has", "had", "do", "does", "did", "will", "would", "could",
+    "should", "may", "might", "shall", "can", "it", "its", "he", "she", "they",
+    "we", "you", "his", "her", "their", "our", "this", "that", "these", "those",
+    "what", "which", "who", "whom", "how", "where", "when", "why", "not", "no",
+    "as", "if", "then", "than", "too", "very", "just", "about", "up", "out",
+    "so", "after", "before", "between", "under", "over", "again", "more", "most",
+    "some", "any", "each", "all", "both", "few", "other", "into", "through",
+    "during", "while", "says", "said", "new", "also", "news", "amid", "set",
+    "make", "makes", "get", "gets", "got", "take", "takes", "took", "many",
+    "much", "one", "two", "three", "four", "five", "first", "last", "here",
+    "there", "now", "still", "even", "well", "back", "like", "live", "watch",
+    "video", "year", "years", "day", "days", "week", "ahead", "says", "report",
+    "reports", "world", "people", "man", "woman", "time", "could", "against",
+    "calls", "plans", "plan", "eyes", "next", "found", "leaves", "leave",
+    "near", "says", "why", "inside", "look", "looks",
 }
 
 
 def _extract_topic_words(title: str) -> List[str]:
-    """Extract meaningful words from an article title."""
-    title = re.sub(r"[^a-zA-Z\s'-]", "", title.lower())
-    words = title.split()
-    return [w for w in words if w not in _STOP_WORDS and len(w) > 2]
+    cleaned = re.sub(r"[^a-zA-Z\s-]", " ", (title or "").lower())
+    return [w for w in cleaned.split() if w not in _STOP_WORDS and len(w) > 3]
 
 
 def cluster_articles(articles: List[Dict], max_clusters: int = 6) -> List[Dict]:
     """
-    Groups articles into topic clusters using keyword overlap.
-    Returns a list of cluster dicts with: topic, articles, keywords, source_set.
+    Groups articles into active storyline clusters using shared headline keywords.
+    Prioritizes multi-source clusters (stories covered by 2+ independent outlets).
     """
     if not articles:
         return []
 
-    # Extract keywords per article
-    article_keywords = []
-    for art in articles:
-        kws = _extract_topic_words(art.get("title", ""))
-        article_keywords.append(set(kws))
+    article_kw_sets = [set(_extract_topic_words(a.get("title", ""))) for a in articles]
 
-    # Count global keyword frequency
     global_freq = Counter()
-    for kw_set in article_keywords:
+    for kw_set in article_kw_sets:
         for w in kw_set:
             global_freq[w] += 1
 
-    # Find significant keywords (appear in 2+ articles)
-    sig_keywords = {w for w, c in global_freq.items() if c >= 2}
+    # Anchor keywords must appear in 2-12 articles (not overly generic)
+    sig_keywords = [
+        w for w, c in global_freq.most_common()
+        if 2 <= c <= max(12, len(articles) // 3)
+    ]
 
-    # Build clusters: group articles by their most significant shared keyword
-    clusters_map = defaultdict(list)
+    clusters: List[Dict] = []
     assigned = set()
 
-    # Sort significant keywords by frequency (most common first)
-    sorted_keywords = sorted(sig_keywords, key=lambda w: -global_freq[w])
-
-    for anchor_kw in sorted_keywords:
-        if len(clusters_map) >= max_clusters:
+    for anchor_kw in sig_keywords:
+        if len(clusters) >= max_clusters:
             break
 
-        cluster_articles_list = []
-        for idx, (art, kw_set) in enumerate(zip(articles, article_keywords)):
-            if idx in assigned:
-                continue
-            if anchor_kw in kw_set:
-                cluster_articles_list.append(art)
-                assigned.add(idx)
+        idxs = [
+            i for i, kw_set in enumerate(article_kw_sets)
+            if i not in assigned and anchor_kw in kw_set
+        ]
+        if len(idxs) < 2:
+            continue
 
-        if len(cluster_articles_list) >= 2:
-            # Find shared keywords across cluster
-            shared_kws = set.intersection(*[article_keywords[articles.index(a)] & sig_keywords for a in cluster_articles_list])
-            label_words = sorted(shared_kws, key=lambda w: -global_freq[w])[:3]
-            topic_label = " ".join(w.capitalize() for w in label_words) if label_words else anchor_kw.capitalize()
+        # Score cluster: prefer multi-source coverage + recency
+        cluster_arts = [articles[i] for i in idxs]
+        sources = sorted({a.get("source", "") for a in cluster_arts if a.get("source")})
+        if len(sources) < 2 and len(clusters) < max_clusters // 2:
+            # Skip single-source-only early if we can find cross-outlet stories first
+            pass
 
-            sources_in_cluster = set(a.get("source", "") for a in cluster_articles_list)
+        # Pick top shared/frequent keywords inside cluster for a clean label
+        local_freq = Counter()
+        for i in idxs:
+            for w in article_kw_sets[i]:
+                if global_freq[w] >= 2:
+                    local_freq[w] += 1
 
-            clusters_map[topic_label] = {
-                "topic": topic_label,
-                "articles": cluster_articles_list,
-                "keywords": list(label_words),
-                "sources": sources_in_cluster,
-                "count": len(cluster_articles_list),
-            }
+        label_words = [w for w, _ in local_freq.most_common(3)]
+        if anchor_kw not in label_words:
+            label_words = [anchor_kw] + label_words[:2]
+        topic_label = " · ".join(w.title() for w in label_words[:2])
+        query_hint = " ".join(label_words[:3])
 
-    # Add remaining unassigned articles as "Other Developments"
-    remaining = [articles[i] for i in range(len(articles)) if i not in assigned]
-    if remaining:
-        clusters_map["Other Developments"] = {
-            "topic": "Other Developments",
-            "articles": remaining,
-            "keywords": [],
-            "sources": set(a.get("source", "") for a in remaining),
-            "count": len(remaining),
-        }
+        clusters.append({
+            "topic": topic_label,
+            "query": query_hint,
+            "articles": sorted(cluster_arts, key=lambda a: float(a.get("published_timestamp", 0) or 0), reverse=True),
+            "keywords": label_words[:4],
+            "sources": sources,
+            "count": len(cluster_arts),
+            "multi_source": len(sources) >= 2,
+            "latest_ts": max(float(a.get("published_timestamp", 0) or 0) for a in cluster_arts),
+        })
+        for i in idxs:
+            assigned.add(i)
 
-    return list(clusters_map.values())
+    # Sort multi-source recent clusters first
+    clusters.sort(key=lambda c: (c["multi_source"], c["latest_ts"], c["count"]), reverse=True)
+    return clusters[:max_clusters]
+
+
+def get_overlapping_topics(articles: List[Dict], max_topics: int = 6) -> List[Dict]:
+    """Returns stories explicitly covered by at least 2 DIFFERENT news outlets."""
+    clusters = cluster_articles(articles, max_clusters=14)
+    overlaps = [c for c in clusters if len(c["sources"]) >= 2]
+    return overlaps[:max_topics]
 
 
 def get_source_counts(articles: List[Dict]) -> Dict[str, int]:
-    """Returns article count per source outlet."""
+    """Returns article count per source outlet sorted descending."""
     counts = Counter()
     for a in articles:
         counts[a.get("source", "Unknown")] += 1

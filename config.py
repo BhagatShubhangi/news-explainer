@@ -1,6 +1,12 @@
 import os
 from pathlib import Path
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv(Path(__file__).resolve().parent / ".env")
+except ImportError:
+    pass
+
 # Paths
 BASE_DIR = Path(__file__).resolve().parent
 QDRANT_STORAGE_PATH = str(BASE_DIR / "qdrant_db")
@@ -12,12 +18,18 @@ COLLECTION_NAME = "news_articles"
 DENSE_MODEL_NAME = "BAAI/bge-small-en-v1.5"
 SPARSE_MODEL_NAME = "Qdrant/bm25"
 
-# LLM Settings
-# Free tier model on Google AI Studio
+# LLM Settings (Free tier on Google AI Studio)
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+GEMINI_MODELS = [
+    "gemini-3.8-flash",
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+]
 
 # Ingestion Settings
-MAX_ARTICLES_PER_FEED = 10
-CHUNK_SIZE = 500  # characters/words
+MAX_ARTICLES_PER_FEED = 18
+MAX_CHUNKS_PER_ARTICLE_RETRIEVAL = 2
+LIVE_SEARCH_MAX_RESULTS = 10
+CHUNK_SIZE = 500
 CHUNK_OVERLAP = 50
-SIMILARITY_DEDUP_THRESHOLD = 0.88  # Cosine similarity for deduplication
+SIMILARITY_DEDUP_THRESHOLD = 0.88
