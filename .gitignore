@@ -3,3 +3,8 @@ __pycache__/
 .env
 .venv/
 venv/
+
+# Local vector DB, secrets
+qdrant_db/
+articles.db
+.streamlit/secrets.toml

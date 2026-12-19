@@ -24,7 +24,7 @@ st.set_page_config(
 if "theme" not in st.session_state:
     st.session_state["theme"] = "light"
 if "shared_gemini_api_key" not in st.session_state:
-    st.session_state["shared_gemini_api_key"] = os.environ.get("GEMINI_API_KEY", "")
+    st.session_state["shared_gemini_api_key"] = ""  # never pre-fill from server env: widget values reach the browser
 if "shared_model_choice" not in st.session_state:
     st.session_state["shared_model_choice"] = config.DEFAULT_GEMINI_MODEL
 
