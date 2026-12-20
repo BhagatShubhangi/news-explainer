@@ -1,0 +1,312 @@
+diff --git a/feeds.json b/feeds.json
+index 041eb0e..cf17c14 100644
+--- a/feeds.json
++++ b/feeds.json
+@@ -1,116 +1,139 @@
+ [
+   {
+     "name": "BBC World",
++    "publisher": "BBC",
+     "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+     "category": "World"
+   },
+   {
+     "name": "BBC Top Stories",
++    "publisher": "BBC",
+     "url": "https://feeds.bbci.co.uk/news/rss.xml",
+     "category": "Top Stories"
+   },
+   {
+     "name": "The Guardian World",
++    "publisher": "The Guardian",
+     "url": "https://www.theguardian.com/world/rss",
+     "category": "World"
+   },
+   {
+     "name": "NPR News",
++    "publisher": "NPR",
+     "url": "https://feeds.npr.org/1001/rss.xml",
+     "category": "World & US"
+   },
+   {
+     "name": "Deutsche Welle",
++    "publisher": "Deutsche Welle",
+     "url": "https://rss.dw.com/rdf/rss-en-all",
+     "category": "World"
+   },
+   {
+     "name": "Al Jazeera",
++    "publisher": "Al Jazeera",
+     "url": "https://www.aljazeera.com/xml/rss/all.xml",
+     "category": "World"
+   },
+   {
+     "name": "The Hindu National",
++    "publisher": "The Hindu",
+     "url": "https://www.thehindu.com/news/national/feeder/default.rss",
+     "category": "India"
+   },
+   {
+     "name": "The Hindu International",
++    "publisher": "The Hindu",
+     "url": "https://www.thehindu.com/news/international/feeder/default.rss",
+     "category": "World"
+   },
+   {
+     "name": "BBC Business",
++    "publisher": "BBC",
+     "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
+     "category": "Business"
+   },
+   {
+     "name": "BBC Technology",
++    "publisher": "BBC",
+     "url": "https://feeds.bbci.co.uk/news/technology/rss.xml",
+     "category": "Tech"
+   },
+   {
+     "name": "Times of India Top Stories",
++    "publisher": "Times of India",
+     "url": "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
+     "category": "Top Stories"
+   },
+   {
+     "name": "Times of India National",
++    "publisher": "Times of India",
+     "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms",
+     "category": "India"
+   },
+   {
+     "name": "Times of India World",
++    "publisher": "Times of India",
+     "url": "https://timesofindia.indiatimes.com/rssfeeds/296589292.cms",
+     "category": "World"
+   },
+   {
+     "name": "Hindustan Times Latest",
++    "publisher": "Hindustan Times",
+     "url": "https://www.hindustantimes.com/feeds/rss/latest/rssfeed.xml",
+     "category": "Top Stories"
+   },
+   {
+     "name": "Hindustan Times India",
++    "publisher": "Hindustan Times",
+     "url": "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml",
+     "category": "India"
+   },
+   {
+     "name": "The Indian Express India",
++    "publisher": "The Indian Express",
+     "url": "https://indianexpress.com/section/india/feed/",
+     "category": "India"
+   },
+   {
+     "name": "The Indian Express World",
++    "publisher": "The Indian Express",
+     "url": "https://indianexpress.com/section/world/feed/",
+     "category": "World"
+   },
+   {
+     "name": "The Indian Express Explained",
++    "publisher": "The Indian Express",
+     "url": "https://indianexpress.com/section/explained/feed/",
+     "category": "Explained"
+   },
+   {
+     "name": "NDTV Top Stories",
++    "publisher": "NDTV",
+     "url": "https://feeds.feedburner.com/ndtvnews-top-stories",
+     "category": "Top Stories"
+   },
+   {
+     "name": "The Hindu Business",
++    "publisher": "The Hindu",
+     "url": "https://www.thehindu.com/business/feeder/default.rss",
+     "category": "Business"
+   },
+   {
+     "name": "Economic Times Top Stories",
++    "publisher": "Economic Times",
+     "url": "https://economictimes.indiatimes.com/rssfeedstopstories.cms",
+     "category": "Business"
+   },
+   {
+     "name": "Livemint News",
++    "publisher": "Livemint",
+     "url": "https://www.livemint.com/rss/news",
+     "category": "Business"
+   },
+   {
+     "name": "Scroll.in",
++    "publisher": "Scroll.in",
+     "url": "https://feeds.feedburner.com/ScrollinArticles.rss",
+     "category": "India"
+   }
+diff --git a/ingest.py b/ingest.py
+index 8484696..fd0024c 100644
+--- a/ingest.py
++++ b/ingest.py
+@@ -16,6 +16,7 @@ from fastembed import SparseTextEmbedding, TextEmbedding
+ from qdrant_client import QdrantClient, models
+ 
+ import config
++from publishers import canonical_publisher
+ 
+ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+ # Silence noisy trafilatura parser errors when sites block scraping (we fall back cleanly to RSS summary)
+@@ -183,6 +184,7 @@ class NewsIngestor:
+         timestamp: float,
+         content: str,
+         is_live: bool = False,
++        feed: str = "",
+     ) -> List[Dict]:
+         """Chunks, embeds, and upserts a single article into Qdrant; returns payload dicts."""
+         chunks = self.chunk_text(content)
+@@ -200,6 +202,7 @@ class NewsIngestor:
+                 "url": url,
+                 "title": title,
+                 "source": source,
++                "feed": feed or source,
+                 "category": category,
+                 "published_date": iso_date,
+                 "published_timestamp": timestamp,
+@@ -232,6 +235,7 @@ class NewsIngestor:
+         feed_name = feed_meta["name"]
+         feed_url = feed_meta["url"]
+         category = feed_meta.get("category", "General")
++        publisher = canonical_publisher(feed_meta.get("publisher") or feed_name)
+         logging.info(f"Fetching feed: {feed_name} ({feed_url})")
+ 
+         parsed = feedparser.parse(feed_url, agent=USER_AGENT)
+@@ -259,7 +263,8 @@ class NewsIngestor:
+             self._upsert_article(
+                 url=url,
+                 title=title,
+-                source=feed_name,
++                source=publisher,
++                feed=feed_name,
+                 category=category,
+                 iso_date=iso_date,
+                 timestamp=timestamp,
+@@ -315,6 +320,7 @@ class NewsIngestor:
+                 title = raw_title
+             if not source_name:
+                 source_name = "Google News"
++            source_name = canonical_publisher(source_name)
+ 
+             iso_date, timestamp = self.parse_published_date(entry)
+             cleaned_summary = clean_html_text(summary)
+@@ -332,6 +338,7 @@ class NewsIngestor:
+                     url=url,
+                     title=title,
+                     source=source_name,
++                    feed="Google News",
+                     category="Live Search",
+                     iso_date=iso_date,
+                     timestamp=timestamp,
+diff --git a/migrate_publishers.py b/migrate_publishers.py
+new file mode 100644
+index 0000000..d6c9343
+--- /dev/null
++++ b/migrate_publishers.py
+@@ -0,0 +1,51 @@
++"""
++One-time migration: rewrites the stored 'source' of every article from the feed name
++(e.g. 'BBC World') to the publisher name (e.g. 'BBC'), and keeps the old name in 'feed'.
++Safe to run more than once.
++
++Close the Streamlit app first (the local database allows one process at a time).
++
++Usage:  python migrate_publishers.py
++"""
++
++import json
++
++from qdrant_client import QdrantClient, models
++
++import config
++from publishers import canonical_publisher
++
++if hasattr(config, "get_qdrant_client"):
++    client = config.get_qdrant_client()
++else:
++    client = QdrantClient(path=config.QDRANT_STORAGE_PATH)
++
++with open("feeds.json", encoding="utf-8") as fh:
++    feeds = json.load(fh)
++feed_to_publisher = {f["name"]: canonical_publisher(f.get("publisher") or f["name"]) for f in feeds}
++
++# Every distinct 'source' value currently stored
++seen, offset = set(), None
++while True:
++    points, offset = client.scroll(
++        config.COLLECTION_NAME, limit=500, offset=offset, with_payload=["source"], with_vectors=False
++    )
++    seen.update((p.payload or {}).get("source", "") for p in points)
++    if offset is None:
++        break
++
++changed = 0
++for old in sorted(s for s in seen if s):
++    new = feed_to_publisher.get(old) or canonical_publisher(old)
++    payload = {"source": new}
++    if old in feed_to_publisher:
++        payload["feed"] = old
++    selector = models.Filter(
++        must=[models.FieldCondition(key="source", match=models.MatchValue(value=old))]
++    )
++    client.set_payload(config.COLLECTION_NAME, payload=payload, points=selector)
++    if new != old:
++        changed += 1
++        print(f"{old!r} -> {new!r}")
++
++print(f"\nDone. {changed} source name(s) updated. Restart the app to see the change.")
+diff --git a/publishers.py b/publishers.py
+new file mode 100644
+index 0000000..3e47847
+--- /dev/null
++++ b/publishers.py
+@@ -0,0 +1,43 @@
++"""
++Publisher normalisation.
++
++Several feeds can belong to one outlet (BBC World, BBC Business ...) and Google News
++spells outlet names in many ways ("BBC News", "The Times of India", "ndtv.com").
++canonical_publisher() maps all of them to one display name, so outlet counts,
++the corroboration badge, storylines and Compare Outlets count each outlet once.
++"""
++
++import re
++
++# Keys are lowercase, without a leading "the ".
++_ALIASES = {
++    "bbc": "BBC", "bbc news": "BBC", "bbc world": "BBC", "bbc.com": "BBC", "bbc.co.uk": "BBC",
++    "guardian": "The Guardian", "guardian news": "The Guardian", "theguardian.com": "The Guardian",
++    "npr": "NPR", "npr.org": "NPR", "npr news": "NPR",
++    "dw": "Deutsche Welle", "dw.com": "Deutsche Welle", "dw news": "Deutsche Welle",
++    "deutsche welle": "Deutsche Welle",
++    "al jazeera": "Al Jazeera", "al jazeera english": "Al Jazeera", "aljazeera.com": "Al Jazeera",
++    "hindu": "The Hindu", "thehindu.com": "The Hindu",
++    "times of india": "Times of India", "toi": "Times of India",
++    "timesofindia.indiatimes.com": "Times of India", "times of india news": "Times of India",
++    "hindustan times": "Hindustan Times", "hindustantimes.com": "Hindustan Times", "ht": "Hindustan Times",
++    "indian express": "The Indian Express", "indianexpress.com": "The Indian Express",
++    "new indian express": "The New Indian Express", "newindianexpress.com": "The New Indian Express",
++    "ndtv": "NDTV", "ndtv.com": "NDTV", "ndtv news": "NDTV",
++    "economic times": "Economic Times", "economictimes.indiatimes.com": "Economic Times",
++    "et": "Economic Times", "livemint": "Livemint", "mint": "Livemint", "live mint": "Livemint",
++    "livemint.com": "Livemint", "scroll.in": "Scroll.in", "scroll": "Scroll.in",
++    "india today": "India Today", "indiatoday.in": "India Today",
++    "news18": "News18", "firstpost": "Firstpost", "business standard": "Business Standard",
++    "reuters": "Reuters", "associated press": "Associated Press", "ap news": "Associated Press",
++    "ap": "Associated Press", "cnn": "CNN", "the wire": "The Wire", "wire": "The Wire",
++}
++
++
++def canonical_publisher(name: str) -> str:
++    """Returns one consistent outlet name for a feed name or Google News outlet string."""
++    cleaned = re.sub(r"\s+", " ", (name or "").strip())
++    if not cleaned:
++        return "Unknown"
++    key = re.sub(r"^the\s+", "", cleaned.lower()).rstrip(".")
++    return _ALIASES.get(key) or _ALIASES.get(cleaned.lower()) or cleaned

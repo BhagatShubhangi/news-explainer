@@ -1,0 +1,276 @@
+diff --git a/ingest.py b/ingest.py
+index fd0024c..7965e4c 100644
+--- a/ingest.py
++++ b/ingest.py
+@@ -1,3 +1,4 @@
++import calendar
+ import html
+ import json
+ import logging
+@@ -87,26 +88,35 @@ class NewsIngestor:
+             return json.load(f)
+ 
+     def parse_published_date(self, entry) -> Tuple[str, float]:
+-        """Extracts standard ISO date and unix timestamp from feed entry."""
+-        raw_date = None
+-        for key in ["published", "updated", "pubDate", "created"]:
+-            if key in entry and entry[key]:
+-                raw_date = entry[key]
+-                break
+-
+-        dt = None
+-        if raw_date:
++        """Returns (ISO date, unix timestamp) in UTC, or ("", 0.0) when the feed has no usable date."""
++        ts = None
++        parsed = entry.get("published_parsed") or entry.get("updated_parsed")
++        if parsed:
+             try:
+-                dt = dateparser.parse(raw_date)
++                ts = float(calendar.timegm(parsed))
+             except Exception:
+-                dt = None
+-
+-        if not dt:
+-            dt = datetime.now(timezone.utc)
+-        elif dt.tzinfo is None:
+-            dt = dt.replace(tzinfo=timezone.utc)
+-
+-        return dt.isoformat(), dt.timestamp()
++                ts = None
++
++        if ts is None:
++            for key in ["published", "updated", "pubDate", "created"]:
++                raw_date = entry.get(key)
++                if not raw_date:
++                    continue
++                try:
++                    dt = dateparser.parse(raw_date)
++                except Exception:
++                    dt = None
++                if dt:
++                    if dt.tzinfo is None:
++                        dt = dt.replace(tzinfo=timezone.utc)
++                    ts = dt.timestamp()
++                    break
++
++        if ts is None:
++            return "", 0.0  # unknown date: ranks last and is excluded from date filters
++
++        ts = min(ts, datetime.now(timezone.utc).timestamp())  # a future date is a feed error
++        return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(), ts
+ 
+     def extract_article_content(self, url: str, fallback_summary: str, allow_scrape: bool = True) -> str:
+         """Fetches full article text using trafilatura, falling back to cleaned RSS summary."""
+diff --git a/rag.py b/rag.py
+index fdcd7e9..0b56597 100644
+--- a/rag.py
++++ b/rag.py
+@@ -139,6 +139,7 @@ class NewsRAGEngine:
+                     "source": payload.get("source", ""),
+                     "url": payload.get("url", ""),
+                     "published_date": payload.get("published_date", ""),
++                    "published_timestamp": pub_ts,
+                     "category": payload.get("category", ""),
+                     "chunk_index": payload.get("chunk_index", 0),
+                     "text": payload.get("text", ""),
+@@ -178,7 +179,7 @@ class NewsRAGEngine:
+         context_blocks = []
+         for i, c in enumerate(chunks, 1):
+             context_blocks.append(
+-                f"[Source {i}] {c['title']} | Outlet: {c['source']} | Date: {c['published_date'][:16]}\n"
++                f"[Source {i}] {c['title']} | Outlet: {c['source']} | Date: {c['published_date'][:16] or 'unknown'}\n"
+                 f"URL: {c['url']}\n"
+                 f"Excerpt: {c['text']}\n"
+             )
+diff --git a/styles.py b/styles.py
+index e3f8aee..cb0e84f 100644
+--- a/styles.py
++++ b/styles.py
+@@ -14,6 +14,17 @@ def esc(value) -> str:
+     return _html.escape(str(value or ""), quote=True)
+ 
+ 
++def http_only(value) -> str:
++    """Returns the URL if it is http(s), otherwise '#', so feeds cannot inject javascript: links."""
++    url = str(value or "").strip()
++    return url if url.lower().startswith(("http://", "https://")) else "#"
++
++
++def safe_url(value) -> str:
++    """http_only() plus HTML escaping, for use inside href=\"...\"."""
++    return esc(http_only(value))
++
++
+ def render_html(markup: str) -> None:
+     """
+     Renders HTML safely in Streamlit.
+diff --git a/views/compare.py b/views/compare.py
+index 7cd0d7f..1fde36a 100644
+--- a/views/compare.py
++++ b/views/compare.py
+@@ -16,7 +16,7 @@ from shared import (
+     get_rag_engine,
+     get_source_counts,
+ )
+-from styles import esc, render_html
++from styles import esc, render_html, safe_url
+ 
+ try:
+     from google import genai
+@@ -270,7 +270,7 @@ with col_a:
+     <span class="badge badge-navy">{esc(c.get('source', ''))}</span>
+     <span style="font-size:0.73rem; color:var(--text-muted);">{esc(c.get('published_date', '')[:10])}</span>
+   </div>
+-  <div class="source-card-title"><a href="{esc(c.get('url', '#'))}" target="_blank" rel="noopener">{esc(c.get('title', ''))} &nearr;</a></div>
++  <div class="source-card-title"><a href="{safe_url(c.get('url'))}" target="_blank" rel="noopener">{esc(c.get('title', ''))} &nearr;</a></div>
+   <div class="source-snippet">{esc(c.get('text', ''))}</div>
+ </div>
+ """)
+@@ -286,7 +286,7 @@ with col_b:
+     <span class="badge badge-red">{esc(c.get('source', ''))}</span>
+     <span style="font-size:0.73rem; color:var(--text-muted);">{esc(c.get('published_date', '')[:10])}</span>
+   </div>
+-  <div class="source-card-title"><a href="{esc(c.get('url', '#'))}" target="_blank" rel="noopener">{esc(c.get('title', ''))} &nearr;</a></div>
++  <div class="source-card-title"><a href="{safe_url(c.get('url'))}" target="_blank" rel="noopener">{esc(c.get('title', ''))} &nearr;</a></div>
+   <div class="source-snippet">{esc(c.get('text', ''))}</div>
+ </div>
+ """)
+diff --git a/views/entities.py b/views/entities.py
+index 6a74736..ddf0d07 100644
+--- a/views/entities.py
++++ b/views/entities.py
+@@ -13,7 +13,7 @@ import streamlit as st
+ import streamlit.components.v1 as components
+ 
+ from shared import get_all_articles, relative_time
+-from styles import esc, get_theme_palette, render_html
++from styles import esc, get_theme_palette, render_html, safe_url
+ 
+ theme = st.session_state.get("theme", "light")
+ p = get_theme_palette(theme)
+@@ -260,6 +260,6 @@ for art in related_arts[:8]:
+     <span class="badge badge-navy">{esc(art.get('source', ''))}</span>
+     <span style="font-size:0.74rem; color:var(--text-muted);">{esc(relative_time(art.get('published_timestamp'), art.get('published_date', '')))}</span>
+   </div>
+-  <div class="source-card-title" style="font-size:1rem; margin:0;"><a href="{esc(art.get('url', '#'))}" target="_blank" rel="noopener">{esc(art.get('title', ''))} &nearr;</a></div>
++  <div class="source-card-title" style="font-size:1rem; margin:0;"><a href="{safe_url(art.get('url'))}" target="_blank" rel="noopener">{esc(art.get('title', ''))} &nearr;</a></div>
+ </div>
+ """)
+diff --git a/views/explainer.py b/views/explainer.py
+index 84169cc..8648534 100644
+--- a/views/explainer.py
++++ b/views/explainer.py
+@@ -10,7 +10,7 @@ import streamlit as st
+ 
+ import config
+ from shared import clear_article_cache, get_all_articles, get_rag_engine, relative_time
+-from styles import esc, render_html
++from styles import esc, http_only, render_html, safe_url
+ 
+ rag = get_rag_engine()
+ 
+@@ -205,13 +205,17 @@ with tab_brief:
+         st.caption("Preview of top retrieved articles (add your Gemini API key in the sidebar to synthesize them):")
+         for i, s in enumerate(sources[:4], 1):
+             with st.container(border=True):
+-                st.markdown(f"**[Source {i}] [{s['title']}]({s['url']})**  \n*{s['source']} — {relative_time(None, s.get('published_date', ''))}*  \n{s['text'][:260]}…")
++                st.markdown(f"**[Source {i}] [{s['title']}]({http_only(s['url'])})**  \n*{s['source']} — {relative_time(None, s.get('published_date', ''))}*  \n{s['text'][:260]}…")
+ 
+ with tab_timeline:
+     if not sources:
+         st.info("No sources to build a timeline from.")
+     else:
+-        chrono = sorted(sources, key=lambda s: s.get("published_date", ""))
++        chrono, seen_urls = [], set()
++        for s in sorted(sources, key=lambda s: (not s.get("published_timestamp"), s.get("published_timestamp") or 0)):
++            if s.get("url") not in seen_urls:  # one step per article, oldest first, unknown dates last
++                seen_urls.add(s.get("url"))
++                chrono.append(s)
+         if len(chrono) > 1:
+             st.markdown("##### Step through the story chronologically")
+             step = st.slider(
+@@ -230,7 +234,7 @@ with tab_timeline:
+     <span class="badge badge-navy">{esc(cur.get('source', ''))}</span>
+     <span style="font-size:0.76rem; color:var(--text-muted); margin-left:auto;">{cur_date} UTC</span>
+   </div>
+-  <div class="source-card-title"><a href="{esc(cur.get('url', '#'))}" target="_blank" rel="noopener">{esc(cur.get('title', ''))} &nearr;</a></div>
++  <div class="source-card-title"><a href="{safe_url(cur.get('url'))}" target="_blank" rel="noopener">{esc(cur.get('title', ''))} &nearr;</a></div>
+   <div class="source-snippet">{esc(cur.get('text', ''))}</div>
+ </div>
+ """)
+@@ -249,7 +253,7 @@ with tab_timeline:
+                 f'<div class="tl-date">{dt} UTC &nbsp;&bull;&nbsp; {esc(s.get("source", ""))}</div>'
+                 f'<div class="tl-title">{esc(s.get("title", ""))}</div>'
+                 f'<div class="tl-body">{esc((s.get("text", "") or "")[:240])}… '
+-                f'<a href="{esc(s.get("url", "#"))}" target="_blank" rel="noopener">Read source &nearr;</a></div>'
++                f'<a href="{safe_url(s.get("url"))}" target="_blank" rel="noopener">Read source &nearr;</a></div>'
+                 f'</div>'
+             )
+         render_html(f'<div class="tl-list">{"".join(items)}</div>')
+@@ -277,7 +281,7 @@ with tab_sources:
+     </div>
+     <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600;">{dt_str} &nbsp;&bull;&nbsp; {s.get('days_ago', 0)}d ago</span>
+   </div>
+-  <div class="source-card-title"><a href="{esc(s.get('url', '#'))}" target="_blank" rel="noopener">{esc(s.get('title', ''))} &nearr;</a></div>
++  <div class="source-card-title"><a href="{safe_url(s.get('url'))}" target="_blank" rel="noopener">{esc(s.get('title', ''))} &nearr;</a></div>
+   <div style="display:flex; justify-content:space-between; font-size:0.72rem; color:var(--text-muted); font-weight:600;">
+     <span>Hybrid Score: {s.get('score', 0):.4f} (RRF: {s.get('rrf_score', 0):.4f})</span>
+     <span>Query Match: {int(s.get('term_coverage', 0) * 100)}% &nbsp;&bull;&nbsp; Rank Weight: {rel_pct}%</span>
+diff --git a/views/front_page.py b/views/front_page.py
+index 0de5ef7..746a465 100644
+--- a/views/front_page.py
++++ b/views/front_page.py
+@@ -16,7 +16,7 @@ from shared import (
+     get_stats,
+     relative_time,
+ )
+-from styles import esc, render_html
++from styles import esc, render_html, safe_url
+ 
+ 
+ def _jump_to_explainer(query: str, live: bool = False):
+@@ -58,7 +58,7 @@ if articles:
+     for art in articles[:18]:
+         t = esc(art.get("title", "")[:95])
+         s = esc(art.get("source", ""))
+-        u = esc(art.get("url", "#"))
++        u = safe_url(art.get("url"))
+         items_html.append(
+             f'<span class="ticker-item"><span class="ticker-src">{s}</span>'
+             f'<a href="{u}" target="_blank" rel="noopener">{t}</a></span>'
+@@ -143,7 +143,7 @@ with col_lead:
+     lead_title = esc(lead.get("title", ""))
+     lead_src = esc(lead.get("source", ""))
+     lead_cat = esc(lead.get("category", "World"))
+-    lead_url = esc(lead.get("url", "#"))
++    lead_url = safe_url(lead.get("url"))
+     lead_time = esc(relative_time(lead.get("published_timestamp"), lead.get("published_date", "")))
+     lead_excerpt = esc((lead.get("text", "") or "")[:360])
+     if len(lead.get("text", "") or "") > 360:
+@@ -170,7 +170,7 @@ with col_side:
+     for i, art in enumerate(secondary):
+         t = esc(art.get("title", ""))
+         s = esc(art.get("source", ""))
+-        u = esc(art.get("url", "#"))
++        u = safe_url(art.get("url"))
+         tm = esc(relative_time(art.get("published_timestamp"), art.get("published_date", "")))
+         render_html(f"""
+ <div class="story-card" style="padding: 12px 15px; margin-bottom: 6px;">
+@@ -201,7 +201,7 @@ if clusters:
+                 src_list += f" +{len(cl['sources']) - 3}"
+             bullets = "".join(
+                 f'<div style="font-size:0.83rem; margin:4px 0; color:var(--text-secondary);">'
+-                f'&bull; <a href="{esc(a.get("url", "#"))}" target="_blank" rel="noopener" '
++                f'&bull; <a href="{safe_url(a.get("url"))}" target="_blank" rel="noopener" '
+                 f'style="color:var(--text-secondary); text-decoration:none;">'
+                 f'{esc(a.get("title", "")[:78])}</a></div>'
+                 for a in cl["articles"][:2]
+@@ -259,7 +259,7 @@ with col_recent:
+     for art in articles[5:13]:
+         t = esc(art.get("title", ""))
+         s = esc(art.get("source", ""))
+-        u = esc(art.get("url", "#"))
++        u = safe_url(art.get("url"))
+         tm = esc(relative_time(art.get("published_timestamp"), art.get("published_date", "")))
+         rows_html.append(
+             f'<div style="padding:8px 0; border-bottom:1px solid var(--border); display:flex; gap:12px; align-items:flex-start;">'
