@@ -139,6 +139,7 @@ class NewsRAGEngine:
                     "source": payload.get("source", ""),
                     "url": payload.get("url", ""),
                     "published_date": payload.get("published_date", ""),
+                    "published_timestamp": pub_ts,
                     "category": payload.get("category", ""),
                     "chunk_index": payload.get("chunk_index", 0),
                     "text": payload.get("text", ""),
@@ -178,7 +179,7 @@ class NewsRAGEngine:
         context_blocks = []
         for i, c in enumerate(chunks, 1):
             context_blocks.append(
-                f"[Source {i}] {c['title']} | Outlet: {c['source']} | Date: {c['published_date'][:16]}\n"
+                f"[Source {i}] {c['title']} | Outlet: {c['source']} | Date: {c['published_date'][:16] or 'unknown'}\n"
                 f"URL: {c['url']}\n"
                 f"Excerpt: {c['text']}\n"
             )

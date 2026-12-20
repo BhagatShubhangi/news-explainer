@@ -1,3 +1,4 @@
+import calendar
 import html
 import json
 import logging
@@ -87,26 +88,35 @@ class NewsIngestor:
             return json.load(f)
 
     def parse_published_date(self, entry) -> Tuple[str, float]:
-        """Extracts standard ISO date and unix timestamp from feed entry."""
-        raw_date = None
-        for key in ["published", "updated", "pubDate", "created"]:
-            if key in entry and entry[key]:
-                raw_date = entry[key]
-                break
-
-        dt = None
-        if raw_date:
+        """Returns (ISO date, unix timestamp) in UTC, or ("", 0.0) when the feed has no usable date."""
+        ts = None
+        parsed = entry.get("published_parsed") or entry.get("updated_parsed")
+        if parsed:
             try:
-                dt = dateparser.parse(raw_date)
+                ts = float(calendar.timegm(parsed))
             except Exception:
-                dt = None
+                ts = None
 
-        if not dt:
-            dt = datetime.now(timezone.utc)
-        elif dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+        if ts is None:
+            for key in ["published", "updated", "pubDate", "created"]:
+                raw_date = entry.get(key)
+                if not raw_date:
+                    continue
+                try:
+                    dt = dateparser.parse(raw_date)
+                except Exception:
+                    dt = None
+                if dt:
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    ts = dt.timestamp()
+                    break
 
-        return dt.isoformat(), dt.timestamp()
+        if ts is None:
+            return "", 0.0  # unknown date: ranks last and is excluded from date filters
+
+        ts = min(ts, datetime.now(timezone.utc).timestamp())  # a future date is a feed error
+        return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(), ts
 
     def extract_article_content(self, url: str, fallback_summary: str, allow_scrape: bool = True) -> str:
         """Fetches full article text using trafilatura, falling back to cleaned RSS summary."""
