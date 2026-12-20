@@ -1,4 +1,5 @@
 import calendar
+import gzip
 import html
 import json
 import logging
@@ -6,13 +7,16 @@ import os
 import re
 import time
 import urllib.parse
+import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional, Tuple
 
 import dateparser
 import feedparser
 import trafilatura
+from trafilatura.settings import use_config
 from fastembed import SparseTextEmbedding, TextEmbedding
 from qdrant_client import QdrantClient, models
 
@@ -38,6 +42,27 @@ def clean_html_text(raw: str) -> str:
     text = html.unescape(text)
     text = re.sub(r"\s+", " ", text).strip()
     return text
+
+
+_TRAFILATURA_CONFIG = use_config()
+_TRAFILATURA_CONFIG.set("DEFAULT", "DOWNLOAD_TIMEOUT", str(config.SCRAPE_TIMEOUT_S))
+
+
+def fetch_feed(url: str):
+    """Downloads a feed with a hard timeout, then parses it (feedparser itself has no timeout)."""
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": USER_AGENT,
+            "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*",
+            "Accept-Encoding": "gzip",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=config.FEED_TIMEOUT_S) as response:
+        data = response.read()
+        if response.headers.get("Content-Encoding", "").lower() == "gzip":
+            data = gzip.decompress(data)
+    return feedparser.parse(data)
 
 
 class NewsIngestor:
@@ -122,7 +147,7 @@ class NewsIngestor:
         """Fetches full article text using trafilatura, falling back to cleaned RSS summary."""
         if allow_scrape and "news.google.com" not in url:
             try:
-                downloaded = trafilatura.fetch_url(url)
+                downloaded = trafilatura.fetch_url(url, config=_TRAFILATURA_CONFIG)
                 if downloaded:
                     extracted = trafilatura.extract(
                         downloaded,
@@ -248,10 +273,15 @@ class NewsIngestor:
         publisher = canonical_publisher(feed_meta.get("publisher") or feed_name)
         logging.info(f"Fetching feed: {feed_name} ({feed_url})")
 
-        parsed = feedparser.parse(feed_url, agent=USER_AGENT)
+        try:
+            parsed = fetch_feed(feed_url)
+        except Exception as e:
+            logging.warning(f"Skipping feed {feed_name}: {e}")
+            return 0
         entries = parsed.entries[: config.MAX_ARTICLES_PER_FEED]
         ingested_count = 0
 
+        pending = []
         for entry in entries:
             url = getattr(entry, "link", None)
             title = clean_html_text(getattr(entry, "title", ""))
@@ -263,8 +293,14 @@ class NewsIngestor:
             if self.is_already_ingested(url):
                 continue
 
+            pending.append((entry, url, title, summary))
+
+        # Download article pages in parallel (network bound); embedding and saving stay sequential
+        with ThreadPoolExecutor(max_workers=config.SCRAPE_WORKERS) as pool:
+            contents = list(pool.map(lambda p: self.extract_article_content(p[1], p[3], allow_scrape=True), pending))
+
+        for (entry, url, title, _), content in zip(pending, contents):
             iso_date, timestamp = self.parse_published_date(entry)
-            content = self.extract_article_content(url, summary, allow_scrape=True)
 
             if len(content) < 40:
                 continue
@@ -300,7 +336,7 @@ class NewsIngestor:
         rss_url = f"https://news.google.com/rss/search?q={encoded_q}&hl=en-US&gl=US&ceid=US:en"
 
         try:
-            parsed = feedparser.parse(rss_url, agent=USER_AGENT)
+            parsed = fetch_feed(rss_url)
         except Exception as e:
             logging.error(f"Live Google News RSS error for '{query}': {e}")
             return 0, []

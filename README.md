@@ -1,109 +1,131 @@
-# "What Just Happened?" — Time-Aware News Explainer RAG
+# What Just Happened? - a time-aware news explainer (RAG)
 
-An open-source, production-grade Retrieval-Augmented Generation (RAG) system that answers questions about recent news events. Built to solve real-world RAG challenges: **temporal decay**, **hybrid retrieval (BM25 + Dense)**, **source deduplication**, and **consensus vs. conflict breakdown**.
+Ask about any news event and get a short, cited brief that separates what is confirmed from what is disputed or still developing. Answers are built only from retrieved articles, so every claim points back to a source you can open.
 
----
+The app indexes 23 RSS feeds from 13 publishers (BBC, The Guardian, NPR, Deutsche Welle, Al Jazeera, The Hindu, Times of India, Hindustan Times, The Indian Express, NDTV, Economic Times, Livemint, Scroll.in) into a local vector database. When the archive has little on a topic, it fetches live headlines from Google News and indexes them too.
 
-## Key Features & Architectural Highlights
+<!--
+Screenshots: save images in docs/screenshots/ and uncomment.
+![Front page](docs/screenshots/front-page.png)
+![Story explainer](docs/screenshots/explainer.png)
+-->
 
-1. **Native Hybrid Search (Dense + Sparse BM25 via RRF)**:
-   - Uses `fastembed` with `BAAI/bge-small-en-v1.5` for dense semantics and `Qdrant/bm25` for sparse keyword recall.
-   - Merges results using Qdrant's native **Reciprocal Rank Fusion (RRF)**. Exact named entities (e.g. *Krakow*, *Nvidia*, *Milei*) are never missed.
-2. **Time-Aware Scoring & Recency Decay**:
-   - Standard vector search is "time blind". We apply an exponential recency decay multiplier:
-     $$\text{Final Score} = \text{RRF Score} \times e^{-\lambda \times \Delta t}$$
-     where $\Delta t$ is days elapsed since publication and $\lambda$ is a tunable parameter.
-3. **The "Fog of War" Consensus & Conflict Detection**:
-   - Rather than blending conflicting narratives, the LLM prompt explicitly identifies:
-     - **Verified Facts / Consensus:** Points where multiple outlets agree.
-     - **Disputed / Unclear:** Contradictory casualty figures, unverified claims, and developing story angles.
-4. **Story Chronology (Timeline Extraction)**:
-   - Orders retrieved context chronologically to construct an event progression timeline.
-5. **100% Free & Open-Source Stack**:
-   - **Embeddings:** Local CPU-based FastEmbed (no API costs).
-   - **Vector Database:** Local Qdrant Embedded (no Docker or cloud subscription required).
-   - **LLM Synthesis:** Google Gemini 2.0 / 1.5 Flash via Google AI Studio free tier.
-   - **Automation:** GitHub Actions cron schedule.
+## Features
 
----
+- **Hybrid retrieval.** Dense semantic search (BGE) and BM25 keyword search run together and are merged with Reciprocal Rank Fusion inside Qdrant, so both paraphrased questions and exact names or codes (for example `H5N1`) are found.
+- **Recency-aware ranking.** The fused score is multiplied by `exp(-lambda * days_old)`. Lambda is a slider in the UI (0 turns the boost off).
+- **Cited briefs.** Gemini writes Executive Summary, Key Facts, Unclear or Disputed, Timeline, and How Coverage Differs sections. Citations like `[Source 3]` are checked, and the app warns when a citation points to a source that was not retrieved.
+- **Corroboration badge.** Shows how many distinct publishers back a story: 3 or more is green, 2 is amber, 1 is red.
+- **Compare Outlets.** Pick two publishers and a topic to see shared facts, framing differences, omissions and tone, next to the excerpts they are based on.
+- **Entity Map.** Named people, organisations and places from the archive, linked when they appear in the same article (spaCy NER, interactive graph).
+- **Live fallback.** If fewer than two retrieved chunks cover at least half of the query terms, the app fetches Google News results and searches again.
 
-##  Platform Architecture & Multi-Page Workspaces
+## Architecture
 
-```
-news-explainer/
-├── app.py                     # Workspace 1: Intelligence Radar & Live Wire Ticker
-├── pages/
-│   ├── 1_Deep_Explainer.py    # Workspace 2: Grounded RAG + Story Milestone Scrubber
-│   ├── 2_Cross_Wire_Analysis.py# Workspace 3: Multi-Source Framing & Omission Diff
-│   └── 3_Entity_Graph.py      # Workspace 4: Interactive Knowledge Network Graph
-├── config.py                  # Global settings, paths, and model hyperparameters
-├── shared.py                  # Singleton RAG engine, clustering & caching layer
-├── styles.py                  # Design tokens, typography (Newsreader + Inter) & animations
-├── eval_benchmark.py          # 20-question retrieval & precision benchmark suite
-├── feeds.json                 # Monitored RSS feeds (BBC, NPR, The Hindu, DW, Al Jazeera)
-├── ingest.py                  # RSS parser + Trafilatura scraper + FastEmbed hybrid indexer
-├── rag.py                     # Time-aware hybrid search + recency decay + Gemini synthesis
-└── requirements.txt           # Project dependencies
+```mermaid
+flowchart LR
+    RSS[RSS feeds] --> ING[ingest.py<br/>scrape, chunk, embed]
+    GN[Google News RSS<br/>live fallback] --> ING
+    ING --> QD[(Qdrant<br/>dense + BM25 vectors)]
+    UI[Streamlit pages] --> RAG[rag.py<br/>hybrid retrieve + recency decay]
+    RAG <--> QD
+    RAG -- weak local match --> ING
+    RAG --> LLM[llm.py<br/>Gemini]
+    LLM --> UI
 ```
 
-### The 4 Workspaces
+**Ingestion** (`ingest.py`): downloads each feed with a timeout, skips URLs already stored, downloads article pages in parallel (trafilatura, falling back to the RSS summary), splits text into chunks of about 200 words with 30 words of overlap, embeds each chunk with `BAAI/bge-small-en-v1.5` (dense) and `Qdrant/bm25` (sparse) through FastEmbed on CPU, and upserts into an embedded Qdrant collection. Point IDs are derived from the URL and chunk number, so re-ingesting is safe. Each stored chunk keeps its `source` (publisher), `feed`, category, publication time and text.
 
-1. **🌐 Intelligence Radar (`app.py`):**
-   - Infinite-scroll breaking wire ticker marquee.
-   - Dynamic article clustering grouped into active storylines.
-   - Source distribution breakdown across global wires.
-   - Latest wire dispatches stream with relative timestamp badges.
+**Retrieval** (`rag.py`): dense and sparse prefetches are fused with RRF, then each result is multiplied by the recency factor, limited to two chunks per article for variety, and scored for how many query terms it contains.
 
-2. **🔍 Deep Explainer (`pages/1_Deep_Explainer.py`):**
-   - Grounded LLM synthesis with inline citations and the consensus/conflict breakdown.
-   - **Corroboration Rating Card:** Shows whether an event has high multi-wire corroboration or single-outlet status.
-   - **Interactive Story Milestone Scrubber:** Slider that lets you rewind and step through the reporting sequence event-by-event.
-   - Relevance match bars and raw diagnostic viewer.
+**Generation** (`llm.py`): one wrapper around the Gemini API with a system instruction that treats article text as data, a request timeout, automatic retries on rate limits and server errors, and readable error messages. Temperature is left at the default, as Google recommends for Gemini 3 models.
 
-3. **⚖️ Cross-Wire Analysis (`pages/2_Cross_Wire_Analysis.py`):**
-   - Side-by-side comparison of any story across two different newsrooms (e.g. BBC World vs. Al Jazeera).
-   - **The Omission Detector:** Identifies details and quotes that one outlet included while the other omitted.
-   - Tone, vocabulary, and framing angle divergence analysis.
-   - Preset buttons for quick one-click cross-outlet comparisons.
+**Publishers vs feeds** (`publishers.py`): several feeds can belong to one outlet, and Google News spells outlet names many ways. Names are normalised so each outlet is counted once.
 
-4. **🕸️ Entity Knowledge Graph (`pages/3_Entity_Graph.py`):**
-   - Extracts named entities (people, organizations, locations) using spaCy NER.
-   - Interactive physics-based network canvas powered by vis.js forceAtlas2.
-   - Entity co-occurrence matrix and frequency distribution table.
+## Project structure
 
----
+```
+app.py                 navigation, theme, API key and model selection
+views/                 front_page.py, explainer.py, compare.py, entities.py
+rag.py                 retrieval, prompt building, citation check
+ingest.py              feeds, scraping, chunking, embedding, live fetch
+llm.py                 Gemini wrapper
+shared.py              cached engine, article list, clustering, helpers
+publishers.py          outlet name normalisation
+styles.py              design system and HTML helpers
+config.py              models, limits, paths
+feeds.json             feed list (name, publisher, url, category)
+check_feeds.py         tests every feed URL
+migrate_publishers.py  one-time migration for older archives
+eval_retrieval.py      retrieval evaluation
+eval_data/             frozen evaluation fixture
+tests/                 pytest suite
+```
 
-## 🚀 Quickstart Guide
+## Setup
 
-### 1. Install Dependencies
+Requires Python 3.12.
+
 ```bash
+git clone https://github.com/BhagatShubhangi/news-explainer.git
+cd news-explainer
+python -m venv .venv
+source .venv/bin/activate        # Windows (Git Bash): source .venv/Scripts/activate
 pip install -r requirements.txt
+
+python check_feeds.py            # optional: confirm the feeds work
+python ingest.py                 # builds qdrant_db/ (takes a few minutes the first time)
+python -m streamlit run app.py
 ```
 
-### 2. Run Initial News Ingestion
-Fetches articles from configured feeds, cleans them with `trafilatura`, chunks them, and stores dense + BM25 sparse vectors into `./qdrant_db`:
+Paste a free Gemini API key into the sidebar to generate briefs. Without a key, retrieval, source previews and the timeline still work. The key is held in your browser session only and is never read from the server environment.
+
+Re-run `python ingest.py` (or use **Refresh All Feeds** in the sidebar) to pull new articles. Stop the app before running the ingest script, because the embedded database allows only one process at a time.
+
+## Evaluation
+
+`python eval_retrieval.py` indexes a small frozen fixture of 28 synthetic articles into a temporary database and runs 23 queries in four groups: exact keywords, paraphrases, recency (an older and a newer article cover the same story), and mixed. It compares dense only, BM25 only, hybrid RRF, and hybrid with recency decay, and reports Recall@5, MRR and Hit@1 overall and per group. Results are saved to `eval_results.json`.
+
+The fixture is synthetic on purpose, so the results are repeatable and say nothing about live news quality. It tests the retrieval design, not the Gemini answers.
+
+### Results (21 December 2026, k=5, recency decay 0.05, 23 queries)
+
+```
+method            Recall@5     MRR   Hit@1
+dense only           1.000   0.978   0.957
+sparse only          1.000   0.902   0.826
+hybrid               1.000   0.935   0.870
+hybrid + decay       1.000   1.000   1.000
+
+Recency queries (4), Hit@1: is the newest article ranked first?
+  dense only      0.750
+  sparse only     0.250
+  hybrid          0.250
+  hybrid + decay  1.000
+```
+
+How to read this honestly:
+
+- **Recency decay works as designed.** When an older and a newer article cover the same story, plain hybrid ranks the newest one first for 1 of 4 queries; with decay it does so for all 4. The sample is small (4 queries).
+- **The fixture is too easy to separate the rankers on recall.** Every method reaches Recall@5 of 1.0 on 28 documents, and dense-only is within one query of hybrid on MRR, so no ranker can be declared better from this set. Treat these numbers as a sanity check of the pipeline, not a benchmark. A larger corpus with more near-duplicate distractors would be the next step.
+
+## Tests
+
 ```bash
-python ingest.py
+pip install -r requirements-dev.txt
+python -m pytest
 ```
 
-### 3. Launch the Streamlit App
-```bash
-streamlit run app.py
-```
+The suite covers date parsing, chunking, publisher normalisation, link safety, citation checking, clustering, the Gemini error handling, feed configuration, and a full run of the evaluation harness with stand-in embedders. It runs on every push through GitHub Actions.
 
-### 4. Provide your Free Google Gemini API Key
-- Enter your key in the Streamlit sidebar (obtainable for free at [Google AI Studio](https://aistudio.google.com/)).
-- Or export it as an environment variable:
-  ```bash
-  export GEMINI_API_KEY="your-api-key-here"
-  ```
+## Configuration
 
----
+Limits live in `config.py`: models, `MAX_ARTICLES_PER_FEED`, `SCRAPE_WORKERS`, timeouts, and live-search size. Add or remove feeds in `feeds.json` (each needs `name`, `publisher`, `url`, `category`) and check them with `python check_feeds.py`.
 
-##  Evaluation Benchmark
+## Known limitations
 
-Run the retrieval precision benchmark against a calibrated question set:
-```bash
-python eval_benchmark.py
-```
-This tests Top-3 and Top-5 entity recall to verify hybrid search accuracy.
+- Live Google News results contain only the headline and a short snippet, because Google News links are redirects that are not scraped. Briefs that rely on them rest on thinner evidence.
+- Scraped article text is stored locally for retrieval. Check each publisher's terms before publishing an archive or deploying publicly.
+- Outlet comparisons and the "How Coverage Differs" section are model judgements over a handful of excerpts. Read them next to the quoted passages.
+- Entity extraction does not merge variants such as "Trump" and "Donald Trump".
+- The local Qdrant database allows one process at a time and is meant for a single-user setup.
