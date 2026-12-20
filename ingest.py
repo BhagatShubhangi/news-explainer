@@ -16,6 +16,7 @@ from fastembed import SparseTextEmbedding, TextEmbedding
 from qdrant_client import QdrantClient, models
 
 import config
+from publishers import canonical_publisher
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 # Silence noisy trafilatura parser errors when sites block scraping (we fall back cleanly to RSS summary)
@@ -183,6 +184,7 @@ class NewsIngestor:
         timestamp: float,
         content: str,
         is_live: bool = False,
+        feed: str = "",
     ) -> List[Dict]:
         """Chunks, embeds, and upserts a single article into Qdrant; returns payload dicts."""
         chunks = self.chunk_text(content)
@@ -200,6 +202,7 @@ class NewsIngestor:
                 "url": url,
                 "title": title,
                 "source": source,
+                "feed": feed or source,
                 "category": category,
                 "published_date": iso_date,
                 "published_timestamp": timestamp,
@@ -232,6 +235,7 @@ class NewsIngestor:
         feed_name = feed_meta["name"]
         feed_url = feed_meta["url"]
         category = feed_meta.get("category", "General")
+        publisher = canonical_publisher(feed_meta.get("publisher") or feed_name)
         logging.info(f"Fetching feed: {feed_name} ({feed_url})")
 
         parsed = feedparser.parse(feed_url, agent=USER_AGENT)
@@ -259,7 +263,8 @@ class NewsIngestor:
             self._upsert_article(
                 url=url,
                 title=title,
-                source=feed_name,
+                source=publisher,
+                feed=feed_name,
                 category=category,
                 iso_date=iso_date,
                 timestamp=timestamp,
@@ -315,6 +320,7 @@ class NewsIngestor:
                 title = raw_title
             if not source_name:
                 source_name = "Google News"
+            source_name = canonical_publisher(source_name)
 
             iso_date, timestamp = self.parse_published_date(entry)
             cleaned_summary = clean_html_text(summary)
@@ -332,6 +338,7 @@ class NewsIngestor:
                     url=url,
                     title=title,
                     source=source_name,
+                    feed="Google News",
                     category="Live Search",
                     iso_date=iso_date,
                     timestamp=timestamp,
