@@ -48,5 +48,70 @@
     "name": "BBC Technology",
     "url": "https://feeds.bbci.co.uk/news/technology/rss.xml",
     "category": "Tech"
+  },
+  {
+    "name": "Times of India Top Stories",
+    "url": "https://timesofindia.indiatimes.com/rssfeedstopstories.cms",
+    "category": "Top Stories"
+  },
+  {
+    "name": "Times of India National",
+    "url": "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms",
+    "category": "India"
+  },
+  {
+    "name": "Times of India World",
+    "url": "https://timesofindia.indiatimes.com/rssfeeds/296589292.cms",
+    "category": "World"
+  },
+  {
+    "name": "Hindustan Times Latest",
+    "url": "https://www.hindustantimes.com/feeds/rss/latest/rssfeed.xml",
+    "category": "Top Stories"
+  },
+  {
+    "name": "Hindustan Times India",
+    "url": "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml",
+    "category": "India"
+  },
+  {
+    "name": "The Indian Express India",
+    "url": "https://indianexpress.com/section/india/feed/",
+    "category": "India"
+  },
+  {
+    "name": "The Indian Express World",
+    "url": "https://indianexpress.com/section/world/feed/",
+    "category": "World"
+  },
+  {
+    "name": "The Indian Express Explained",
+    "url": "https://indianexpress.com/section/explained/feed/",
+    "category": "Explained"
+  },
+  {
+    "name": "NDTV Top Stories",
+    "url": "https://feeds.feedburner.com/ndtvnews-top-stories",
+    "category": "Top Stories"
+  },
+  {
+    "name": "The Hindu Business",
+    "url": "https://www.thehindu.com/business/feeder/default.rss",
+    "category": "Business"
+  },
+  {
+    "name": "Economic Times Top Stories",
+    "url": "https://economictimes.indiatimes.com/rssfeedstopstories.cms",
+    "category": "Business"
+  },
+  {
+    "name": "Livemint News",
+    "url": "https://www.livemint.com/rss/news",
+    "category": "Business"
+  },
+  {
+    "name": "Scroll.in",
+    "url": "https://feeds.feedburner.com/ScrollinArticles.rss",
+    "category": "India"
   }
 ]

@@ -14,10 +14,12 @@ import config
 from rag import NewsRAGEngine
 
 
-@st.cache_resource
+@st.cache_resource(show_spinner="Loading search models... the first run downloads about 100 MB.")
 def get_rag_engine() -> NewsRAGEngine:
     """Singleton RAG engine shared across all views in the Streamlit process."""
-    return NewsRAGEngine()
+    engine = NewsRAGEngine()
+    engine.ingestor  # creates the collection on first run, so searches work on an empty archive
+    return engine
 
 
 def get_stats() -> int:
