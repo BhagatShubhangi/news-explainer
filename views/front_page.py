@@ -16,7 +16,7 @@ from shared import (
     get_stats,
     relative_time,
 )
-from styles import esc, render_html
+from styles import esc, render_html, safe_url
 
 
 def _jump_to_explainer(query: str, live: bool = False):
@@ -58,7 +58,7 @@ if articles:
     for art in articles[:18]:
         t = esc(art.get("title", "")[:95])
         s = esc(art.get("source", ""))
-        u = esc(art.get("url", "#"))
+        u = safe_url(art.get("url"))
         items_html.append(
             f'<span class="ticker-item"><span class="ticker-src">{s}</span>'
             f'<a href="{u}" target="_blank" rel="noopener">{t}</a></span>'
@@ -143,7 +143,7 @@ with col_lead:
     lead_title = esc(lead.get("title", ""))
     lead_src = esc(lead.get("source", ""))
     lead_cat = esc(lead.get("category", "World"))
-    lead_url = esc(lead.get("url", "#"))
+    lead_url = safe_url(lead.get("url"))
     lead_time = esc(relative_time(lead.get("published_timestamp"), lead.get("published_date", "")))
     lead_excerpt = esc((lead.get("text", "") or "")[:360])
     if len(lead.get("text", "") or "") > 360:
@@ -170,7 +170,7 @@ with col_side:
     for i, art in enumerate(secondary):
         t = esc(art.get("title", ""))
         s = esc(art.get("source", ""))
-        u = esc(art.get("url", "#"))
+        u = safe_url(art.get("url"))
         tm = esc(relative_time(art.get("published_timestamp"), art.get("published_date", "")))
         render_html(f"""
 <div class="story-card" style="padding: 12px 15px; margin-bottom: 6px;">
@@ -201,7 +201,7 @@ if clusters:
                 src_list += f" +{len(cl['sources']) - 3}"
             bullets = "".join(
                 f'<div style="font-size:0.83rem; margin:4px 0; color:var(--text-secondary);">'
-                f'&bull; <a href="{esc(a.get("url", "#"))}" target="_blank" rel="noopener" '
+                f'&bull; <a href="{safe_url(a.get("url"))}" target="_blank" rel="noopener" '
                 f'style="color:var(--text-secondary); text-decoration:none;">'
                 f'{esc(a.get("title", "")[:78])}</a></div>'
                 for a in cl["articles"][:2]
@@ -259,7 +259,7 @@ with col_recent:
     for art in articles[5:13]:
         t = esc(art.get("title", ""))
         s = esc(art.get("source", ""))
-        u = esc(art.get("url", "#"))
+        u = safe_url(art.get("url"))
         tm = esc(relative_time(art.get("published_timestamp"), art.get("published_date", "")))
         rows_html.append(
             f'<div style="padding:8px 0; border-bottom:1px solid var(--border); display:flex; gap:12px; align-items:flex-start;">'

@@ -16,7 +16,7 @@ from shared import (
     get_rag_engine,
     get_source_counts,
 )
-from styles import esc, render_html
+from styles import esc, render_html, safe_url
 
 try:
     from google import genai
@@ -270,7 +270,7 @@ with col_a:
     <span class="badge badge-navy">{esc(c.get('source', ''))}</span>
     <span style="font-size:0.73rem; color:var(--text-muted);">{esc(c.get('published_date', '')[:10])}</span>
   </div>
-  <div class="source-card-title"><a href="{esc(c.get('url', '#'))}" target="_blank" rel="noopener">{esc(c.get('title', ''))} &nearr;</a></div>
+  <div class="source-card-title"><a href="{safe_url(c.get('url'))}" target="_blank" rel="noopener">{esc(c.get('title', ''))} &nearr;</a></div>
   <div class="source-snippet">{esc(c.get('text', ''))}</div>
 </div>
 """)
@@ -286,7 +286,7 @@ with col_b:
     <span class="badge badge-red">{esc(c.get('source', ''))}</span>
     <span style="font-size:0.73rem; color:var(--text-muted);">{esc(c.get('published_date', '')[:10])}</span>
   </div>
-  <div class="source-card-title"><a href="{esc(c.get('url', '#'))}" target="_blank" rel="noopener">{esc(c.get('title', ''))} &nearr;</a></div>
+  <div class="source-card-title"><a href="{safe_url(c.get('url'))}" target="_blank" rel="noopener">{esc(c.get('title', ''))} &nearr;</a></div>
   <div class="source-snippet">{esc(c.get('text', ''))}</div>
 </div>
 """)

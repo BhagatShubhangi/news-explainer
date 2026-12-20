@@ -10,7 +10,7 @@ import streamlit as st
 
 import config
 from shared import clear_article_cache, get_all_articles, get_rag_engine, relative_time
-from styles import esc, render_html
+from styles import esc, http_only, render_html, safe_url
 
 rag = get_rag_engine()
 
@@ -205,13 +205,17 @@ with tab_brief:
         st.caption("Preview of top retrieved articles (add your Gemini API key in the sidebar to synthesize them):")
         for i, s in enumerate(sources[:4], 1):
             with st.container(border=True):
-                st.markdown(f"**[Source {i}] [{s['title']}]({s['url']})**  \n*{s['source']} — {relative_time(None, s.get('published_date', ''))}*  \n{s['text'][:260]}…")
+                st.markdown(f"**[Source {i}] [{s['title']}]({http_only(s['url'])})**  \n*{s['source']} — {relative_time(None, s.get('published_date', ''))}*  \n{s['text'][:260]}…")
 
 with tab_timeline:
     if not sources:
         st.info("No sources to build a timeline from.")
     else:
-        chrono = sorted(sources, key=lambda s: s.get("published_date", ""))
+        chrono, seen_urls = [], set()
+        for s in sorted(sources, key=lambda s: (not s.get("published_timestamp"), s.get("published_timestamp") or 0)):
+            if s.get("url") not in seen_urls:  # one step per article, oldest first, unknown dates last
+                seen_urls.add(s.get("url"))
+                chrono.append(s)
         if len(chrono) > 1:
             st.markdown("##### Step through the story chronologically")
             step = st.slider(
@@ -230,7 +234,7 @@ with tab_timeline:
     <span class="badge badge-navy">{esc(cur.get('source', ''))}</span>
     <span style="font-size:0.76rem; color:var(--text-muted); margin-left:auto;">{cur_date} UTC</span>
   </div>
-  <div class="source-card-title"><a href="{esc(cur.get('url', '#'))}" target="_blank" rel="noopener">{esc(cur.get('title', ''))} &nearr;</a></div>
+  <div class="source-card-title"><a href="{safe_url(cur.get('url'))}" target="_blank" rel="noopener">{esc(cur.get('title', ''))} &nearr;</a></div>
   <div class="source-snippet">{esc(cur.get('text', ''))}</div>
 </div>
 """)
@@ -249,7 +253,7 @@ with tab_timeline:
                 f'<div class="tl-date">{dt} UTC &nbsp;&bull;&nbsp; {esc(s.get("source", ""))}</div>'
                 f'<div class="tl-title">{esc(s.get("title", ""))}</div>'
                 f'<div class="tl-body">{esc((s.get("text", "") or "")[:240])}… '
-                f'<a href="{esc(s.get("url", "#"))}" target="_blank" rel="noopener">Read source &nearr;</a></div>'
+                f'<a href="{safe_url(s.get("url"))}" target="_blank" rel="noopener">Read source &nearr;</a></div>'
                 f'</div>'
             )
         render_html(f'<div class="tl-list">{"".join(items)}</div>')
@@ -277,7 +281,7 @@ with tab_sources:
     </div>
     <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600;">{dt_str} &nbsp;&bull;&nbsp; {s.get('days_ago', 0)}d ago</span>
   </div>
-  <div class="source-card-title"><a href="{esc(s.get('url', '#'))}" target="_blank" rel="noopener">{esc(s.get('title', ''))} &nearr;</a></div>
+  <div class="source-card-title"><a href="{safe_url(s.get('url'))}" target="_blank" rel="noopener">{esc(s.get('title', ''))} &nearr;</a></div>
   <div style="display:flex; justify-content:space-between; font-size:0.72rem; color:var(--text-muted); font-weight:600;">
     <span>Hybrid Score: {s.get('score', 0):.4f} (RRF: {s.get('rrf_score', 0):.4f})</span>
     <span>Query Match: {int(s.get('term_coverage', 0) * 100)}% &nbsp;&bull;&nbsp; Rank Weight: {rel_pct}%</span>

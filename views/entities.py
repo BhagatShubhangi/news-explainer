@@ -13,7 +13,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from shared import get_all_articles, relative_time
-from styles import esc, get_theme_palette, render_html
+from styles import esc, get_theme_palette, render_html, safe_url
 
 theme = st.session_state.get("theme", "light")
 p = get_theme_palette(theme)
@@ -260,6 +260,6 @@ for art in related_arts[:8]:
     <span class="badge badge-navy">{esc(art.get('source', ''))}</span>
     <span style="font-size:0.74rem; color:var(--text-muted);">{esc(relative_time(art.get('published_timestamp'), art.get('published_date', '')))}</span>
   </div>
-  <div class="source-card-title" style="font-size:1rem; margin:0;"><a href="{esc(art.get('url', '#'))}" target="_blank" rel="noopener">{esc(art.get('title', ''))} &nearr;</a></div>
+  <div class="source-card-title" style="font-size:1rem; margin:0;"><a href="{safe_url(art.get('url'))}" target="_blank" rel="noopener">{esc(art.get('title', ''))} &nearr;</a></div>
 </div>
 """)

@@ -14,6 +14,17 @@ def esc(value) -> str:
     return _html.escape(str(value or ""), quote=True)
 
 
+def http_only(value) -> str:
+    """Returns the URL if it is http(s), otherwise '#', so feeds cannot inject javascript: links."""
+    url = str(value or "").strip()
+    return url if url.lower().startswith(("http://", "https://")) else "#"
+
+
+def safe_url(value) -> str:
+    """http_only() plus HTML escaping, for use inside href=\"...\"."""
+    return esc(http_only(value))
+
+
 def render_html(markup: str) -> None:
     """
     Renders HTML safely in Streamlit.
