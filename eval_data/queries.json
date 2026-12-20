@@ -1,0 +1,219 @@
+{
+  "queries": [
+    {
+      "id": "q01",
+      "query": "Chandrayaan-4",
+      "type": "keyword",
+      "relevant": [
+        "d08"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q02",
+      "query": "H5N1 Kerala",
+      "type": "keyword",
+      "relevant": [
+        "d10"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q03",
+      "query": "GST collections November",
+      "type": "keyword",
+      "relevant": [
+        "d25"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q04",
+      "query": "Perth Test Bumrah",
+      "type": "keyword",
+      "relevant": [
+        "d06"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q05",
+      "query": "Union Budget February 1",
+      "type": "keyword",
+      "relevant": [
+        "d24"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q06",
+      "query": "Cairo ceasefire talks",
+      "type": "keyword",
+      "relevant": [
+        "d22"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q07",
+      "query": "why did borrowing costs stay unchanged this month",
+      "type": "paraphrase",
+      "relevant": [
+        "d01"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q08",
+      "query": "bird flu outbreak at chicken farms in a southern state",
+      "type": "paraphrase",
+      "relevant": [
+        "d10"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q09",
+      "query": "Indian moon mission enters orbit around the Moon",
+      "type": "paraphrase",
+      "relevant": [
+        "d08"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q10",
+      "query": "talks on compensating poor countries for climate damage",
+      "type": "paraphrase",
+      "relevant": [
+        "d14"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q11",
+      "query": "rules for labeling deepfake videos",
+      "type": "paraphrase",
+      "relevant": [
+        "d18"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q12",
+      "query": "top court halts bulldozer action",
+      "type": "paraphrase",
+      "relevant": [
+        "d20"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q13",
+      "query": "negotiators discuss swapping detainees in Egypt",
+      "type": "paraphrase",
+      "relevant": [
+        "d22"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q14",
+      "query": "Indian stock index gains as technology shares rise",
+      "type": "paraphrase",
+      "relevant": [
+        "d12"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q15",
+      "query": "when is voting in Delhi assembly polls",
+      "type": "paraphrase",
+      "relevant": [
+        "d16"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q16",
+      "query": "repo rate decision",
+      "type": "recency",
+      "relevant": [
+        "d01"
+      ],
+      "older_versions": [
+        "d02"
+      ]
+    },
+    {
+      "id": "q17",
+      "query": "petrol diesel prices",
+      "type": "recency",
+      "relevant": [
+        "d30"
+      ],
+      "older_versions": [
+        "d29"
+      ]
+    },
+    {
+      "id": "q18",
+      "query": "Assam floods relief camps",
+      "type": "recency",
+      "relevant": [
+        "d05"
+      ],
+      "older_versions": [
+        "d04"
+      ]
+    },
+    {
+      "id": "q19",
+      "query": "Sensex",
+      "type": "recency",
+      "relevant": [
+        "d12"
+      ],
+      "older_versions": [
+        "d28"
+      ]
+    },
+    {
+      "id": "q20",
+      "query": "rupee dollar outflows",
+      "type": "mixed",
+      "relevant": [
+        "d13"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q21",
+      "query": "dengue Delhi hospitals",
+      "type": "mixed",
+      "relevant": [
+        "d11"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q22",
+      "query": "semiconductor plant Gujarat",
+      "type": "mixed",
+      "relevant": [
+        "d19"
+      ],
+      "older_versions": []
+    },
+    {
+      "id": "q23",
+      "query": "record wind power capacity",
+      "type": "mixed",
+      "relevant": [
+        "d15"
+      ],
+      "older_versions": []
+    }
+  ]
+}

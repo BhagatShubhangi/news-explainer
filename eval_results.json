@@ -1,0 +1,134 @@
+{
+  "k": 5,
+  "decay": 0.05,
+  "results": {
+    "dense only": {
+      "keyword": {
+        "n": 6,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      },
+      "all": {
+        "n": 23,
+        "recall@5": 1.0,
+        "mrr": 0.978,
+        "hit@1": 0.957
+      },
+      "paraphrase": {
+        "n": 9,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      },
+      "recency": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 0.875,
+        "hit@1": 0.75
+      },
+      "mixed": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      }
+    },
+    "sparse only": {
+      "keyword": {
+        "n": 6,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      },
+      "all": {
+        "n": 23,
+        "recall@5": 1.0,
+        "mrr": 0.902,
+        "hit@1": 0.826
+      },
+      "paraphrase": {
+        "n": 9,
+        "recall@5": 1.0,
+        "mrr": 0.917,
+        "hit@1": 0.889
+      },
+      "recency": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 0.625,
+        "hit@1": 0.25
+      },
+      "mixed": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      }
+    },
+    "hybrid": {
+      "keyword": {
+        "n": 6,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      },
+      "all": {
+        "n": 23,
+        "recall@5": 1.0,
+        "mrr": 0.935,
+        "hit@1": 0.87
+      },
+      "paraphrase": {
+        "n": 9,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      },
+      "recency": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 0.625,
+        "hit@1": 0.25
+      },
+      "mixed": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      }
+    },
+    "hybrid + decay": {
+      "keyword": {
+        "n": 6,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      },
+      "all": {
+        "n": 23,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      },
+      "paraphrase": {
+        "n": 9,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      },
+      "recency": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      },
+      "mixed": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "hit@1": 1.0
+      }
+    }
+  }
+}

@@ -1,0 +1,201 @@
+{
+  "note": "Synthetic fixture articles for evaluation only. They are not real news.",
+  "documents": [
+    {
+      "id": "d01",
+      "title": "Central bank keeps repo rate unchanged at 6.25 percent",
+      "source": "The Hindu",
+      "days_ago": 3,
+      "text": "The central bank's monetary policy committee voted to hold the repo rate at 6.25 percent on Friday, saying inflation is cooling but food prices remain volatile. The governor said the stance stays neutral and that borrowing costs will not change for now. Economists expect the next move only after two more quarters of data."
+    },
+    {
+      "id": "d02",
+      "title": "Central bank cuts repo rate by 25 basis points to support growth",
+      "source": "Hindustan Times",
+      "days_ago": 40,
+      "text": "The central bank trimmed the repo rate by 25 basis points to 6.25 percent, its first cut in nearly five years, citing slowing growth and easing inflation. Analysts said lenders are expected to pass on the benefit to home loan and car loan borrowers over the coming weeks."
+    },
+    {
+      "id": "d03",
+      "title": "Home loan EMIs fall as banks pass on the rate cut",
+      "source": "Economic Times",
+      "days_ago": 35,
+      "text": "Several large lenders reduced their external benchmark lending rates after the central bank's rate cut, lowering monthly instalments for home loan borrowers. Banks said fixed deposit rates may also come down in the next few weeks."
+    },
+    {
+      "id": "d04",
+      "title": "Heavy rain floods low-lying districts in Assam, thousands shifted to relief camps",
+      "source": "The Indian Express",
+      "days_ago": 10,
+      "text": "Incessant rain over the past week has flooded low-lying districts of Assam, forcing officials to move thousands of residents to relief camps. The Brahmaputra is flowing above the danger mark at several points, and the state disaster response force has deployed boats in the worst hit areas."
+    },
+    {
+      "id": "d05",
+      "title": "Assam flood waters recede, relief camps begin to close",
+      "source": "Times of India",
+      "days_ago": 1,
+      "text": "Flood waters in Assam receded on Monday as rivers fell below the danger mark, and district officials began closing relief camps as families returned home. The state said damage assessment will begin this week and compensation for lost crops will follow."
+    },
+    {
+      "id": "d06",
+      "title": "India beat Australia by five wickets in Perth Test, Bumrah takes six",
+      "source": "BBC",
+      "days_ago": 5,
+      "text": "India completed a five-wicket win over Australia in the Perth Test after fast bowler Jasprit Bumrah took six wickets in the second innings. The visitors chased down the target on the fourth afternoon, taking a 1-0 lead in the series."
+    },
+    {
+      "id": "d07",
+      "title": "Australian captain defends pitch after Perth Test defeat",
+      "source": "The Guardian",
+      "days_ago": 4,
+      "text": "Australia's captain defended the pitch prepared for the opening Test and said his side was outplayed rather than let down by the surface. He promised changes to the batting order for the next match in Adelaide."
+    },
+    {
+      "id": "d08",
+      "title": "Chandrayaan-4 completes lunar orbit insertion",
+      "source": "The Hindu",
+      "days_ago": 6,
+      "text": "The space agency said the Chandrayaan-4 spacecraft successfully completed lunar orbit insertion, entering a stable orbit around the Moon. Engineers will now lower the orbit in stages before the lander separates for its descent to the surface next month."
+    },
+    {
+      "id": "d09",
+      "title": "Space agency tests landing legs of reusable launch vehicle",
+      "source": "Deutsche Welle",
+      "days_ago": 20,
+      "text": "Engineers carried out a drop test of the landing legs for a reusable launch vehicle prototype at a test range, the agency said. The vehicle is meant to return its first stage to a pad after lift-off, cutting the cost of future missions."
+    },
+    {
+      "id": "d10",
+      "title": "Health ministry confirms H5N1 bird flu on Kerala poultry farms, culling ordered",
+      "source": "The Hindu",
+      "days_ago": 2,
+      "text": "The health ministry confirmed 12 outbreaks of H5N1 avian influenza at poultry farms in Kerala and ordered the culling of thousands of ducks and chickens within a one-kilometre radius. Officials said there is no evidence of human infection so far and surveillance has been stepped up."
+    },
+    {
+      "id": "d11",
+      "title": "Dengue cases rise in Delhi as hospitals report fever surge",
+      "source": "Hindustan Times",
+      "days_ago": 7,
+      "text": "Delhi hospitals are reporting a surge in dengue cases, with fever clinics seeing long queues. The municipal corporation has asked residents to remove stagnant water from coolers and tyres and has begun fogging in affected neighbourhoods."
+    },
+    {
+      "id": "d12",
+      "title": "Sensex closes 400 points higher on IT and banking rally",
+      "source": "Livemint",
+      "days_ago": 1,
+      "text": "The Sensex ended 400 points higher on Monday, led by gains in software exporters and large private banks. Foreign investors turned net buyers after three weeks of selling, and the broader market also closed in positive territory."
+    },
+    {
+      "id": "d13",
+      "title": "Rupee weakens past 85 against the dollar on foreign fund outflows",
+      "source": "Economic Times",
+      "days_ago": 3,
+      "text": "The rupee slipped past 85 against the US dollar as foreign funds pulled money out of Indian equities and importers bought dollars. Traders said the central bank is likely to step in to smooth sharp moves in the currency."
+    },
+    {
+      "id": "d14",
+      "title": "Negotiators at climate summit agree on loss and damage fund details",
+      "source": "The Guardian",
+      "days_ago": 8,
+      "text": "Negotiators at the climate summit agreed on how a fund to compensate vulnerable countries for climate-driven loss and damage will be governed. Poorer nations welcomed the deal but said the pledged amounts are far below what is needed after repeated floods and storms."
+    },
+    {
+      "id": "d15",
+      "title": "Tamil Nadu adds record wind power capacity this year",
+      "source": "The Hindu",
+      "days_ago": 12,
+      "text": "Tamil Nadu added a record amount of wind power capacity this year, according to state data, as developers rushed to commission projects. Officials said transmission upgrades are needed to carry the extra electricity to demand centres."
+    },
+    {
+      "id": "d16",
+      "title": "Election Commission announces Delhi assembly poll schedule, voting on February 5",
+      "source": "NDTV",
+      "days_ago": 2,
+      "text": "The Election Commission announced the schedule for the Delhi assembly election, with voting on February 5 and counting of votes on February 8. The model code of conduct has come into force across the capital, officials said."
+    },
+    {
+      "id": "d17",
+      "title": "Opposition alleges irregularities in voter list revision",
+      "source": "The Indian Express",
+      "days_ago": 9,
+      "text": "Opposition parties alleged irregularities in the revision of the electoral rolls and demanded an independent audit. The poll body said it will examine every complaint and that names are deleted only after due verification."
+    },
+    {
+      "id": "d18",
+      "title": "Government releases draft AI rules requiring labels on synthetic media",
+      "source": "Livemint",
+      "days_ago": 4,
+      "text": "The government released draft rules that would require platforms to label deepfakes and other synthetic audio and video. Companies would also have to remove flagged content within a fixed time, and the ministry is seeking public comments for thirty days."
+    },
+    {
+      "id": "d19",
+      "title": "Chipmaker announces new semiconductor plant in Gujarat",
+      "source": "Economic Times",
+      "days_ago": 15,
+      "text": "A global chipmaker announced a new semiconductor assembly plant in Gujarat, promising thousands of jobs. The state government said it will provide land and power at concessional rates as part of the national chip incentive scheme."
+    },
+    {
+      "id": "d20",
+      "title": "Supreme Court stays demolition drive, seeks state response in two weeks",
+      "source": "Hindustan Times",
+      "days_ago": 3,
+      "text": "The Supreme Court stayed a demolition drive against homes in a northern state and asked the government to respond within two weeks. The bench said bulldozer action cannot be carried out without following due process and giving residents notice."
+    },
+    {
+      "id": "d21",
+      "title": "High court grants bail to activist in sedition-linked case",
+      "source": "The Indian Express",
+      "days_ago": 11,
+      "text": "A high court granted bail to an activist arrested in a sedition-linked case, noting that the prosecution had not shown any call to violence. The court imposed conditions including surrender of the passport."
+    },
+    {
+      "id": "d22",
+      "title": "Ceasefire talks resume in Cairo as mediators propose phased prisoner exchange",
+      "source": "Al Jazeera",
+      "days_ago": 2,
+      "text": "Ceasefire negotiations resumed in Cairo on Sunday, with Egyptian and Qatari mediators proposing a phased exchange of prisoners and detainees in return for a pause in fighting. Delegations from both sides said significant gaps remain."
+    },
+    {
+      "id": "d23",
+      "title": "UN warns of famine risk as aid convoys are blocked",
+      "source": "BBC",
+      "days_ago": 6,
+      "text": "The United Nations warned that famine is a growing risk after aid convoys were blocked at crossings for the third week. Agencies said warehouses are running out of food and fuel and called for safe and unimpeded access."
+    },
+    {
+      "id": "d24",
+      "title": "Finance ministry to present Union Budget on February 1",
+      "source": "Times of India",
+      "days_ago": 5,
+      "text": "The finance ministry said the Union Budget will be presented on February 1. Farm spending, infrastructure outlays and the fiscal deficit target are expected to be the main focus, with tax relief for salaried households also under discussion."
+    },
+    {
+      "id": "d25",
+      "title": "GST collections cross 1.8 lakh crore in November",
+      "source": "Livemint",
+      "days_ago": 4,
+      "text": "Gross GST collections crossed 1.8 lakh crore rupees in November, up from a year earlier, the finance ministry said. Officials attributed the rise to festive demand and better compliance, with imports also contributing."
+    },
+    {
+      "id": "d28",
+      "title": "Sensex hits record high above 85,000",
+      "source": "Hindustan Times",
+      "days_ago": 45,
+      "text": "The Sensex touched a record high above 85,000 for the first time, boosted by strong earnings and steady foreign inflows. Market participants said valuations are stretched and a correction is possible."
+    },
+    {
+      "id": "d29",
+      "title": "Petrol and diesel prices unchanged for sixth straight month",
+      "source": "The Hindu",
+      "days_ago": 50,
+      "text": "Retail petrol and diesel prices were left unchanged for the sixth straight month as oil marketing companies said crude prices were stable. Dealers said they expect no change before the next quarter."
+    },
+    {
+      "id": "d30",
+      "title": "Government cuts petrol and diesel prices by Rs 2 per litre",
+      "source": "NDTV",
+      "days_ago": 2,
+      "text": "The government announced a cut of Rs 2 per litre in petrol and diesel prices, effective midnight, citing lower crude oil prices. Oil companies said the move will reduce transport costs and may ease food inflation."
+    }
+  ]
+}

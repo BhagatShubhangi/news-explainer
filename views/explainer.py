@@ -198,6 +198,9 @@ with tab_brief:
         with st.container(border=True):
             # Native st.markdown guarantees headings, bold text, bullets & links render cleanly
             st.markdown(result["answer"])
+        if result.get("invalid_citations"):
+            bad = ", ".join(str(n) for n in result["invalid_citations"])
+            st.warning(f"Some citations point to sources that were not retrieved (Source {bad}). Treat those claims with caution.")
         if outlets:
             badges = " ".join(f'<span class="badge badge-navy">{esc(o)}</span>' for o in outlets[:8])
             render_html(f'<div style="margin-top:8px;"><strong>Outlets cited:</strong> &nbsp;{badges}</div>')
