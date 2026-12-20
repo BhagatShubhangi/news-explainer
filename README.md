@@ -1,10 +1,10 @@
-# 📰 "What Just Happened?" — Time-Aware News Explainer RAG
+# "What Just Happened?" — Time-Aware News Explainer RAG
 
 An open-source, production-grade Retrieval-Augmented Generation (RAG) system that answers questions about recent news events. Built to solve real-world RAG challenges: **temporal decay**, **hybrid retrieval (BM25 + Dense)**, **source deduplication**, and **consensus vs. conflict breakdown**.
 
 ---
 
-## 🌟 Key Features & Architectural Highlights
+## Key Features & Architectural Highlights
 
 1. **Native Hybrid Search (Dense + Sparse BM25 via RRF)**:
    - Uses `fastembed` with `BAAI/bge-small-en-v1.5` for dense semantics and `Qdrant/bm25` for sparse keyword recall.
@@ -27,15 +27,15 @@ An open-source, production-grade Retrieval-Augmented Generation (RAG) system tha
 
 ---
 
-## 📂 Platform Architecture & Multi-Page Workspaces
+##  Platform Architecture & Multi-Page Workspaces
 
 ```
 news-explainer/
-├── app.py                     # 🌐 Workspace 1: Intelligence Radar & Live Wire Ticker
+├── app.py                     # Workspace 1: Intelligence Radar & Live Wire Ticker
 ├── pages/
-│   ├── 1_Deep_Explainer.py    # 🔍 Workspace 2: Grounded RAG + Story Milestone Scrubber
-│   ├── 2_Cross_Wire_Analysis.py# ⚖️ Workspace 3: Multi-Source Framing & Omission Diff
-│   └── 3_Entity_Graph.py      # 🕸️ Workspace 4: Interactive Knowledge Network Graph
+│   ├── 1_Deep_Explainer.py    # Workspace 2: Grounded RAG + Story Milestone Scrubber
+│   ├── 2_Cross_Wire_Analysis.py# Workspace 3: Multi-Source Framing & Omission Diff
+│   └── 3_Entity_Graph.py      # Workspace 4: Interactive Knowledge Network Graph
 ├── config.py                  # Global settings, paths, and model hyperparameters
 ├── shared.py                  # Singleton RAG engine, clustering & caching layer
 ├── styles.py                  # Design tokens, typography (Newsreader + Inter) & animations
@@ -100,7 +100,7 @@ streamlit run app.py
 
 ---
 
-## 🧪 Evaluation Benchmark
+##  Evaluation Benchmark
 
 Run the retrieval precision benchmark against a calibrated question set:
 ```bash
