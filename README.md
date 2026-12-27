@@ -18,7 +18,7 @@ Screenshots: save images in docs/screenshots/ and uncomment.
 - **Corroboration badge.** Shows how many distinct publishers back a story: 3 or more is green, 2 is amber, 1 is red.
 - **Compare Outlets.** Pick two publishers and a topic to see shared facts, framing differences, omissions and tone, next to the excerpts they are based on.
 - **Entity Map.** Named people, organisations and places from the archive, linked when they appear in the same article (spaCy NER, interactive graph).
-- **Live fallback.** If fewer than two retrieved chunks cover at least half of the query terms, the app fetches Google News results and searches again.
+- **Live fallback.** If fewer than two retrieved chunks cover at least half of the query terms, the app fetches Google News results and searches again. Live results stay searchable for 7 days, are never shown on the Front Page, and are removed at the next ingestion run.
 
 ## Architecture
 
@@ -34,7 +34,7 @@ flowchart LR
     LLM --> UI
 ```
 
-**Ingestion** (`ingest.py`): downloads each feed with a timeout, skips URLs already stored, downloads article pages in parallel (trafilatura, falling back to the RSS summary), splits text into chunks of about 200 words with 30 words of overlap, embeds each chunk with `BAAI/bge-small-en-v1.5` (dense) and `Qdrant/bm25` (sparse) through FastEmbed on CPU, and upserts into an embedded Qdrant collection. Point IDs are derived from the URL and chunk number, so re-ingesting is safe. Each stored chunk keeps its `source` (publisher), `feed`, category, publication time and text.
+**Ingestion** (`ingest.py`): downloads each feed with a timeout, skips URLs already stored, downloads article pages in parallel and politely (trafilatura, falling back to the RSS summary; see Scraping etiquette), splits text into chunks of about 200 words with 30 words of overlap, embeds each chunk with `BAAI/bge-small-en-v1.5` (dense) and `Qdrant/bm25` (sparse) through FastEmbed on CPU, and upserts into an embedded Qdrant collection. Point IDs are derived from the URL and chunk number, so re-ingesting is safe. Each stored chunk keeps its `source` (publisher), `feed`, category, publication time and text.
 
 **Retrieval** (`rag.py`): dense and sparse prefetches are fused with RRF, then each result is multiplied by the recency factor, limited to two chunks per article for variety, and scored for how many query terms it contains.
 
@@ -49,11 +49,13 @@ app.py                 navigation, theme, API key and model selection
 views/                 front_page.py, explainer.py, compare.py, entities.py
 rag.py                 retrieval, prompt building, citation check
 ingest.py              feeds, scraping, chunking, embedding, live fetch
+scraping.py            robots.txt, user agent and per-site delay
 llm.py                 Gemini wrapper
 shared.py              cached engine, article list, clustering, helpers
 publishers.py          outlet name normalisation
 styles.py              design system and HTML helpers
-config.py              models, limits, paths
+config.py              models, limits, paths, ADMIN_MODE flag
+.env.example           local settings template (ADMIN_MODE=1)
 feeds.json             feed list (name, publisher, url, category)
 check_feeds.py         tests every feed URL
 migrate_publishers.py  one-time migration for older archives
@@ -80,7 +82,7 @@ python -m streamlit run app.py
 
 Paste a free Gemini API key into the sidebar to generate briefs. Without a key, retrieval, source previews and the timeline still work. The key is held in your browser session only and is never read from the server environment.
 
-Re-run `python ingest.py` (or use **Refresh All Feeds** in the sidebar) to pull new articles. Stop the app before running the ingest script, because the embedded database allows only one process at a time.
+Re-run `python ingest.py` to pull new articles. The **Refresh All Feeds** sidebar button is hidden by default so visitors cannot start long jobs; to show it on your own machine, copy `.env.example` to `.env` (it sets `ADMIN_MODE=1`). Stop the app before running the ingest script, because the embedded database allows only one process at a time.
 
 ## Evaluation
 
@@ -118,9 +120,19 @@ python -m pytest
 
 The suite covers date parsing, chunking, publisher normalisation, link safety, citation checking, clustering, the Gemini error handling, feed configuration, and a full run of the evaluation harness with stand-in embedders. It runs on every push through GitHub Actions.
 
+## Scraping etiquette
+
+Page downloads identify themselves as `NewsExplainerBot`, read each site's `robots.txt` once and honour it (including `Crawl-delay`), and wait at least 0.5 seconds between requests to the same site. If a site disallows a page, or its `robots.txt` cannot be read, the page is not downloaded and the short RSS summary is used instead, so some outlets contribute less text. Each ingestion run logs how many pages were downloaded and how many were skipped.
+
+Scraped text is stored locally only to power search, and the app shows short excerpts with a link to the original. Publishers' terms of use differ, so check them before publishing an archive or deploying this publicly.
+
+## Privacy and disclaimer
+
+The footer of every page states that summaries are AI-generated and can be wrong, that a question and its matching article excerpts are sent to Google's Gemini API (with the reader's own key) and, when live search is on, to Google News, and that articles belong to their publishers. The API key is kept in session memory only.
+
 ## Configuration
 
-Limits live in `config.py`: models, `MAX_ARTICLES_PER_FEED`, `SCRAPE_WORKERS`, timeouts, and live-search size. Add or remove feeds in `feeds.json` (each needs `name`, `publisher`, `url`, `category`) and check them with `python check_feeds.py`.
+Limits live in `config.py`: models, `MAX_ARTICLES_PER_FEED`, `SCRAPE_WORKERS`, timeouts, `RESPECT_ROBOTS`, `SCRAPE_DOMAIN_DELAY_S`, and live-search size. Add or remove feeds in `feeds.json` (each needs `name`, `publisher`, `url`, `category`) and check them with `python check_feeds.py`.
 
 ## Known limitations
 
