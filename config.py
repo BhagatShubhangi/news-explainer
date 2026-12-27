@@ -36,6 +36,10 @@ FEED_TIMEOUT_S = 20
 SCRAPE_TIMEOUT_S = 15
 SCRAPE_WORKERS = 6
 
+# Polite scraping: obey robots.txt and wait this many seconds between requests to the same site
+RESPECT_ROBOTS = True
+SCRAPE_DOMAIN_DELAY_S = 0.5
+
 # Live-search articles are kept this many days, then removed at the next ingestion run
 LIVE_RETENTION_DAYS = 7
 

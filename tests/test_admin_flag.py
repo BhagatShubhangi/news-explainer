@@ -1,9 +1,13 @@
 import importlib
 
+import dotenv
+
 import config
 
 
 def reload_config(monkeypatch, value):
+    # ignore the developer's own .env file, which may set ADMIN_MODE=1
+    monkeypatch.setattr(dotenv, "load_dotenv", lambda *args, **kwargs: False)
     if value is None:
         monkeypatch.delenv("ADMIN_MODE", raising=False)
     else:

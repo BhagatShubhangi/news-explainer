@@ -22,7 +22,9 @@ from fastembed import SparseTextEmbedding, TextEmbedding
 from qdrant_client import QdrantClient, models
 
 import config
+import scraping
 from publishers import canonical_publisher
+from scraping import USER_AGENT
 
 # Local Qdrant ignores payload indexes and warns about it; the indexes only matter on a Qdrant server
 warnings.filterwarnings("ignore", message="Payload indexes have no effect")
@@ -33,9 +35,10 @@ logging.getLogger("trafilatura").setLevel(logging.CRITICAL)
 logging.getLogger("trafilatura.core").setLevel(logging.CRITICAL)
 logging.getLogger("trafilatura.downloads").setLevel(logging.CRITICAL)
 logging.getLogger("courlan").setLevel(logging.CRITICAL)
+# Parallel page downloads to one site make urllib3 log harmless "Connection pool is full" warnings
+logging.getLogger("urllib3.connectionpool").setLevel(logging.ERROR)
 logging.getLogger("htmldate").setLevel(logging.CRITICAL)
 
-USER_AGENT = "Mozilla/5.0 (compatible; NewsExplainerBot/1.0)"
 
 
 def clean_html_text(raw: str) -> str:
@@ -50,6 +53,7 @@ def clean_html_text(raw: str) -> str:
 
 _TRAFILATURA_CONFIG = use_config()
 _TRAFILATURA_CONFIG.set("DEFAULT", "DOWNLOAD_TIMEOUT", str(config.SCRAPE_TIMEOUT_S))
+_TRAFILATURA_CONFIG.set("DEFAULT", "USER_AGENTS", USER_AGENT)  # identify as our bot, not as trafilatura
 
 
 def fetch_feed(url: str):
@@ -149,7 +153,7 @@ class NewsIngestor:
 
     def extract_article_content(self, url: str, fallback_summary: str, allow_scrape: bool = True) -> str:
         """Fetches full article text using trafilatura, falling back to cleaned RSS summary."""
-        if allow_scrape and "news.google.com" not in url:
+        if allow_scrape and "news.google.com" not in url and scraping.ready_to_fetch(url):
             try:
                 downloaded = trafilatura.fetch_url(url, config=_TRAFILATURA_CONFIG)
                 if downloaded:
@@ -434,6 +438,7 @@ class NewsIngestor:
         total_feeds = len(feeds)
         total_new = 0
         start_t = time.time()
+        scraping.reset_stats()
         logging.info(f"Starting ingestion across {total_feeds} feeds...")
 
         for idx, feed in enumerate(feeds, 1):
@@ -452,6 +457,10 @@ class NewsIngestor:
 
         duration = time.time() - start_t
         logging.info(f"Ingestion complete: {total_new} new articles indexed in {duration:.1f}s.")
+        logging.info(
+            f"Scraping: {scraping.stats['fetched']} pages downloaded, "
+            f"{scraping.stats['blocked_by_robots']} skipped because robots.txt disallows them (RSS summary used)."
+        )
         return total_new
 
 
