@@ -4,14 +4,14 @@ Unified multi-page entrypoint with shared navigation, Light/Dark theme toggle,
 persistent API key across all views, and live feed refresh controls.
 """
 
-import os
 import time
+from datetime import datetime
 
 import streamlit as st
 
 import config
 from shared import clear_article_cache, get_all_articles, get_rag_engine, get_stats
-from styles import apply_theme, render_html
+from styles import apply_theme, footer_html, icon_svg, logo_svg, render_html
 
 st.set_page_config(
     page_title="What Just Happened? | News Explainer",
@@ -63,13 +63,6 @@ with st.sidebar:
     # Inject active theme CSS (must run after toggle updates state!)
     apply_theme(st.session_state["theme"])
 
-    render_html("""
-<div class="brand-box">
-  <div class="brand-name">What Just Happened?</div>
-  <div class="brand-tag">Independent News Desk</div>
-</div>
-""")
-
     st.markdown("##### AI Briefing Key")
     api_key_val = st.text_input(
         "Google Gemini API Key",
@@ -106,7 +99,7 @@ with st.sidebar:
 </div>
 """)
 
-    if st.button("Refresh All Feeds", type="primary", use_container_width=True, key="sidebar_refresh_btn"):
+    if config.ADMIN_MODE and st.button("Refresh All Feeds", type="primary", use_container_width=True, key="sidebar_refresh_btn"):
         progress_bar = st.progress(0, text="Starting feed refresh...")
 
         def _on_progress(idx: int, total: int, feed_name: str):
@@ -120,6 +113,12 @@ with st.sidebar:
         st.rerun()
 
     st.caption("Tip: You can also search ANY breaking topic live from Front Page or Story Explainer.")
+    st.caption("AI summaries can be wrong. Always check the cited sources.")
 
-# Run selected view
+# Logo in the top-left corner (called after the theme toggle so its colours match the theme)
+st.logo(logo_svg(st.session_state["theme"]), icon_image=icon_svg(), size="large")
+
+# Run selected view, then the footer (pages that call st.stop(), such as the empty-archive screen, skip it)
 pg.run()
+
+render_html(footer_html(datetime.now().year))

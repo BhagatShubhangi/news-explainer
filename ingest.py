@@ -9,6 +9,7 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Callable, Dict, List, Optional, Tuple
@@ -22,6 +23,9 @@ from qdrant_client import QdrantClient, models
 
 import config
 from publishers import canonical_publisher
+
+# Local Qdrant ignores payload indexes and warns about it; the indexes only matter on a Qdrant server
+warnings.filterwarnings("ignore", message="Payload indexes have no effect")
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 # Silence noisy trafilatura parser errors when sites block scraping (we fall back cleanly to RSS summary)
@@ -408,6 +412,22 @@ class NewsIngestor:
 
         return new_count, collected
 
+    def purge_old_live(self, days: Optional[int] = None) -> None:
+        """Removes live-search articles older than the retention window so the archive cannot grow without limit."""
+        days = config.LIVE_RETENTION_DAYS if days is None else days
+        cutoff = time.time() - days * 86400
+        self.client.delete(
+            collection_name=config.COLLECTION_NAME,
+            points_selector=models.FilterSelector(
+                filter=models.Filter(
+                    must=[
+                        models.FieldCondition(key="is_live", match=models.MatchValue(value=True)),
+                        models.FieldCondition(key="published_timestamp", range=models.Range(lt=cutoff)),
+                    ]
+                )
+            ),
+        )
+
     def run_all(self, progress_callback: Optional[Callable[[int, int, str], None]] = None) -> int:
         """Runs ingestion across all configured feeds."""
         feeds = self.load_feeds()
@@ -424,6 +444,11 @@ class NewsIngestor:
                 total_new += count
             except Exception as e:
                 logging.error(f"Error reading feed {feed['name']}: {e}")
+
+        try:
+            self.purge_old_live()
+        except Exception as e:
+            logging.warning(f"Could not purge old live-search articles: {e}")
 
         duration = time.time() - start_t
         logging.info(f"Ingestion complete: {total_new} new articles indexed in {duration:.1f}s.")

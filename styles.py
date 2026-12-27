@@ -99,6 +99,40 @@ def get_theme_palette(theme: str = "light") -> dict:
     }
 
 
+def logo_svg(theme: str = "light") -> str:
+    """Wordmark for st.logo (top-left of the sidebar). Colours follow the active theme."""
+    text, accent = ("#F1F5F9", "#E63946") if theme == "dark" else ("#0B2545", "#C8102E")
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 36" width="250" height="36">'
+        f'<rect x="0" y="4" width="4" height="28" rx="1" fill="{accent}"/>'
+        '<text x="12" y="26" textLength="236" lengthAdjust="spacingAndGlyphs" '
+        "font-family=\"Newsreader, Georgia, 'Times New Roman', serif\" font-size=\"21\" font-weight=\"700\" "
+        f'fill="{text}">What Just Happened<tspan fill="{accent}">?</tspan></text></svg>'
+    )
+
+
+def icon_svg() -> str:
+    """Compact mark shown when the sidebar is collapsed."""
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="36" height="36">'
+        '<rect width="36" height="36" rx="8" fill="#C8102E"/>'
+        '<text x="18" y="26" text-anchor="middle" font-family="Georgia, serif" font-size="22" '
+        'font-weight="700" fill="#FFFFFF">W</text></svg>'
+    )
+
+
+def footer_html(year: int) -> str:
+    return f"""
+<div class="site-footer">
+  <div class="footer-brand"><span class="footer-name">What Just Happened?</span><span class="footer-tag">Independent News Desk</span></div>
+  <p class="footer-note"><strong>AI-generated summaries.</strong> Briefs are written by an AI model from the articles listed as sources and can be incomplete or wrong. Check the original reports before relying on them.</p>
+  <p class="footer-note"><strong>Privacy.</strong> To write a brief, your question and the matching article excerpts are sent to Google's Gemini API using your own key. With live search on, your question is also sent to Google News. Your API key is kept in this session's memory only.</p>
+  <p class="footer-note"><strong>Sources.</strong> Articles come from public RSS feeds and remain the property of their publishers. This project is not affiliated with them.</p>
+  <div class="footer-links"><a href="https://github.com/BhagatShubhangi/news-explainer" target="_blank" rel="noopener noreferrer">Source code</a><span>Built by Shubhangi</span><span>&copy; {year}</span></div>
+</div>
+"""
+
+
 def apply_theme(theme: str = "light") -> dict:
     p = get_theme_palette(theme)
     css = f"""
@@ -760,6 +794,59 @@ details[data-testid="stExpander"] {{
     text-transform: uppercase;
     color: var(--red);
     margin-top: 3px;
+}}
+
+/* Site footer */
+.site-footer {{
+    margin-top: 40px;
+    padding: 18px 0 8px 0;
+    border-top: 3px solid var(--red);
+    color: var(--text-muted);
+    font-size: 0.78rem;
+    line-height: 1.55;
+}}
+.footer-brand {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 8px;
+}}
+.footer-name {{
+    font-family: var(--font-serif);
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--navy);
+}}
+.footer-tag {{
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--red);
+}}
+.footer-note {{
+    margin: 0 0 6px 0;
+    max-width: 920px;
+}}
+.footer-note strong {{
+    color: var(--text-secondary);
+}}
+.footer-links {{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+}}
+.footer-links a {{
+    color: var(--blue) !important;
+    text-decoration: none;
+    font-weight: 600;
+}}
+.footer-links a:hover {{
+    text-decoration: underline;
 }}
 
 /* Helper hint card */

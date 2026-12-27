@@ -35,6 +35,12 @@ LIVE_SEARCH_MAX_RESULTS = 10
 FEED_TIMEOUT_S = 20
 SCRAPE_TIMEOUT_S = 15
 SCRAPE_WORKERS = 6
+
+# Live-search articles are kept this many days, then removed at the next ingestion run
+LIVE_RETENTION_DAYS = 7
+
+# The "Refresh All Feeds" button is shown only when ADMIN_MODE=1 (set it in your .env for local use)
+ADMIN_MODE = os.environ.get("ADMIN_MODE", "").strip() == "1"
 CHUNK_SIZE = 500
 CHUNK_OVERLAP = 50
 SIMILARITY_DEDUP_THRESHOLD = 0.88

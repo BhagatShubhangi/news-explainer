@@ -50,7 +50,14 @@ def get_all_articles() -> List[Dict]:
                             key="chunk_index",
                             match=models.MatchValue(value=0),
                         )
-                    ]
+                    ],
+                    # live-search results stay searchable but do not reshape the front page
+                    must_not=[
+                        models.FieldCondition(
+                            key="is_live",
+                            match=models.MatchValue(value=True),
+                        )
+                    ],
                 ),
                 limit=250,
                 offset=offset,
