@@ -37,11 +37,12 @@ def test_crawl_delay_is_read_and_capped():
     assert cache(200, "User-agent: *\nCrawl-delay: 999").crawl_delay("https://x.example/a") == scraping.MAX_CRAWL_DELAY_S
 
 
-def test_missing_robots_txt_allows_everything():
-    assert cache(404).allowed("https://news.example/anything")
+@pytest.mark.parametrize("status", [404, 410])
+def test_missing_robots_txt_allows_everything(status):
+    assert cache(status).allowed("https://news.example/anything")
 
 
-@pytest.mark.parametrize("status", [500, 503, 0])
+@pytest.mark.parametrize("status", [401, 403, 429, 500, 503, 0])
 def test_unreadable_robots_txt_is_treated_as_disallow(status):
     assert not cache(status).allowed("https://news.example/story")
 
@@ -53,6 +54,29 @@ def test_robots_txt_is_downloaded_once_per_site():
         robots.allowed(f"https://news.example/{path}")
     robots.allowed("https://other.example/a")
     assert calls == ["https://news.example/robots.txt", "https://other.example/robots.txt"]
+
+
+def test_a_slow_robots_txt_does_not_block_other_sites():
+    import threading
+
+    calls = []
+
+    def slow_fetch(url):
+        calls.append(url)
+        time.sleep(0.3)
+        return 200, ROBOTS_TXT
+
+    robots = RobotsCache("Mozilla/5.0 (compatible; NewsExplainerBot/1.0)", fetch=slow_fetch)
+    urls = ["https://a.example/x", "https://b.example/x", "https://a.example/y", "https://b.example/y"]
+    threads = [threading.Thread(target=robots.allowed, args=(u,)) for u in urls]
+    start = time.monotonic()
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    elapsed = time.monotonic() - start
+    assert elapsed < 0.55, "the two sites were fetched one after the other"
+    assert sorted(calls) == ["https://a.example/robots.txt", "https://b.example/robots.txt"]
 
 
 def test_throttle_spaces_requests_to_the_same_host_only():

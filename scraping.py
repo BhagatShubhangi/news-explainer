@@ -36,7 +36,8 @@ class RobotsCache:
         self.bot_name = bot_name
         self._fetch = fetch or self._download
         self._rules = {}  # "https://host" -> RobotFileParser, None (allow all) or False (allow none)
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()  # guards _origin_locks only
+        self._origin_locks = {}  # one lock per site, so a slow robots.txt never blocks other sites
 
     def _download(self, robots_url: str) -> Tuple[int, str]:
         request = urllib.request.Request(robots_url, headers={"User-Agent": self.user_agent})
@@ -54,14 +55,18 @@ class RobotsCache:
             parser = RobotFileParser()
             parser.parse(text.splitlines())
             return parser
+        if status in (401, 403, 429):
+            return False  # the site is blocking or rate-limiting us: be cautious and do not scrape
         if 400 <= status < 500:
-            return None  # no robots.txt: everything is allowed
+            return None  # 404/410 and similar: no robots.txt, everything is allowed
         return False  # unreachable or server error: be cautious and do not scrape
 
     def _get(self, url: str):
         parts = urllib.parse.urlsplit(url)
         origin = f"{parts.scheme}://{parts.netloc}"
         with self._lock:
+            origin_lock = self._origin_locks.setdefault(origin, threading.Lock())
+        with origin_lock:
             if origin not in self._rules:
                 self._rules[origin] = self._load(origin)
             return self._rules[origin]
